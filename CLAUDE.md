@@ -86,7 +86,9 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   have `pics` (one emoji per line) and `story` (a sentence or two in plain words that links the pictures). Shown on
   the story map (picture strip), the **Story** screen (story, then a picture + first word per line, tap for the line),
   the learn card, the Picture help level (one picture per line) and guitar mode. Section starts on the map show
-  enough words to tell verses apart ("Hey Jude don't be…").
+  enough words to tell verses apart ("Hey Jude don't be…"). Hey Jude first; David then said "Do the rest of OM2G this
+  way" (2026-12-03), so every OM2G section has them too (typed verses included; the other singers' lines get 🎶).
+  Repeated lines share a picture (🍀 "Oh my luck", 🏞️ "rolling on", 🚂 "Brighton line") so the changing lines stand out.
 - **Chart** (David: "for every song, I should be able to look at the full chart that you're pulling from"):
   `tools/charts.py outline.json` (in off-book-data) renders each song's `pdf` to page PNGs in off-book-data/charts/
   (colour, so pencil marks show), named with a hash, and records them as the song's `chart`. The app fetches them

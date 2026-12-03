@@ -86,6 +86,20 @@ def typed_blocks(typed):
     return blocks
 
 
+def add_story(sec, s, title):
+    """per-line pictures (`pics`, one per line, others' lines included) and the section's `story`"""
+    pics = s.get('pics', [])
+    for ln, pic in zip(sec['lines'], pics):
+        if pic:
+            ln['pic'] = pic
+    if pics and len(pics) != len(sec['lines']):
+        print(f"  !! {title} {s['label']}: {len(sec['lines'])} lines but {len(pics)} pictures")
+    if s.get('story'):
+        sec['story'] = s['story']
+    if not sec.get('pic') and pics:
+        sec['pic'] = pics[0]
+
+
 def build(spec, data):
     words = data['words']
     secs = []
@@ -111,6 +125,7 @@ def build(spec, data):
                'lines': to_lines(ws, {b - starts[k] for b in s.get('breaks', [])}), 'chords': progression(ws)}
         if s.get('note'):
             sec['note'] = s['note']
+        add_story(sec, s, spec['title'])
         secs.append(sec)
         by_label[s['label']] = sec
     if spec.get('typed'):
@@ -159,6 +174,7 @@ def build(spec, data):
                 else:
                     for c in sec['chords']:
                         c['cue'] = ''
+            add_story(sec, s, spec['title'])
             secs.append(sec)
     if spec.get('outro'):
         secs.append({'label': 'Ending', 'kind': 'outro', 'note': spec['outro'], 'chords': dedupe(data.get('tail', [])), 'lines': []})
@@ -306,4 +322,4 @@ for s in songs:
         print('  ', sec['label'], sec['kind'], f"{len(ls)} lines", ' '.join(c['c'] for c in sec['chords']))
         if s.get('format') or sec.get('story') or any(l.get('pic') for l in ls):
             for l in ls:
-                print('       ', l.get('pic', '  '), l['t'], '|', ' '.join(f"{c['c']}@{l['t'].split()[c['i']]}" for c in l['ch']))
+                print('       ', l.get('pic', '  '), l['t'], '|', ' '.join(f"{c['c']}@{(l['t'].split() + ['(end)'] * 9)[c['i']]}" for c in l.get('ch', [])))
