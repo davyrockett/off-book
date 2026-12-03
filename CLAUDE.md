@@ -71,11 +71,29 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   `davyrockett/off-book-data` repo (`songs.json`, plus `outline.json` = section starts, pictures and key words) and
   progress in `progress.json` there. The app reads them with David's access key (`ob.sync-token`, or any other app's
   key on this site). `private/` (gitignored) holds a local `songs.json` used only when testing on the Mac.
-- **Never retype lyrics by hand** (a session got flagged for that). They come out of David's score PDFs with
-  `tools/extract.py` (top lyric line of each system, chords, typed extra verses) and `tools/build.py` (splits into
-  sections/lines from `outline.json`). Scores: `~/Dropbox/Local/Sheet Music/Musicals/OM2G/One Man Score/`.
-  To rebuild: run extract.py on each score (see build.py's outline `data` names), then
-  `python3 tools/build.py outline.json songs.json`, then upload songs.json to off-book-data.
+- **Never retype lyrics by hand** (a session got flagged for that). They come out of David's chart PDFs:
+  - OM2G full scores (`~/Dropbox/Local/Sheet Music/Musicals/OM2G/One Man Score/`): `tools/extract.py` (top lyric line
+    of each system, chords, typed extra verses).
+  - Lead sheets, i.e. MuseScore exports like the Elder Care charts (`~/Dropbox/Local/Resounding Joy/Elder Care/Charts/`):
+    `tools/extract-ms.py` (syllables grouped by their shared `cm` origin, drawn hyphens, chords placed on the syllable
+    under the note; a chord on a note tied over from the syllable before goes to that syllable, like "heart"). Row 1/row
+    2 = the verses stacked for a repeat. Outline entries with `"format": "musescore"` say which syllables make each
+    section (`take: [[row, from, to]]`), plus `fix` (chart typos), `join`/`nojoin`, `breaks`/`nobreak`, and
+    `chordEdits` (David's pencil marks: `replace`, add, or `moveTo`).
+  - `tools/build.py outline.json songs.json` (run in off-book-data) builds both kinds. Extract output lives in
+    off-book-data/extract/ (private: it has the words).
+- **Story + pictures** (David, 2026-12-02: "I think I might need more images and storytelling"): an outline section can
+  have `pics` (one emoji per line) and `story` (a sentence or two in plain words that links the pictures). Shown on
+  the story map (picture strip), the **Story** screen (story, then a picture + first word per line, tap for the line),
+  the learn card, the Picture help level (one picture per line) and guitar mode. Section starts on the map show
+  enough words to tell verses apart ("Hey Jude don't be…").
+- **Chart** (David: "for every song, I should be able to look at the full chart that you're pulling from"):
+  `tools/charts.py outline.json` (in off-book-data) renders each song's `pdf` to page PNGs in off-book-data/charts/
+  (colour, so pencil marks show), named with a hash, and records them as the song's `chart`. The app fetches them
+  with the key and keeps them in the `ob-charts` cache (not `offbook-…`, which the service worker clears) for offline.
+- **Sets:** `songs.json` has `sets` (One Man, Two Guvnors with its deadline; Elder Care). The set with a deadline drives
+  the pace and Today's new sections; other sets' songs get new sections from the song page ("Learn …") until the
+  deadline set is all started. Songs show grouped by set.
 - **What it drills:** for each sung section a "words" item and a "start" item (How does Verse 2 start?, shown after
   the last line of what came before), and one "chords" item per different progression in a song (chord changes in
   order, each with the word it lands on). Grades Missed / Shaky / Got it (honor system, David's choice). Spacing:

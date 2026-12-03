@@ -170,13 +170,140 @@ def build(spec, data):
             'tempo': spec['tempo'], 'sections': secs}
 
 
+# ---------- lead sheets (MuseScore charts, read by extract-ms.py) ----------
+WORDS = set(w.strip().lower() for w in open('/usr/share/dict/words')) if __import__('os').path.exists('/usr/share/dict/words') else set()
+NOCAP = {'Jude', 'I', "I'm", "I'll", "I've", "I'd"}
+
+
+def bare(t):
+    return re.sub(r"[^A-Za-z]", '', t).lower()
+
+
+COMMON = set("""a an and the to of in on at by for with from up out off as is it its be am are was were been do did does
+not no so or but if then than that this these those there here when where who what why how all any some one two my your
+his her our their me you he she we they him us them i i'm let get go got come came make made take took give gave see saw
+know knew feel felt say said said tell told love need want will would can could should just now well oh hey yeah baby
+day night time way world heart song sad bad good new old more most still back down over into upon only even ever
+every never always away again""".split())
+COMPOUND = {'someone', 'anyone', 'everyone', 'into', 'upon', 'without', 'anytime', 'sometime', 'sometimes', 'something',
+            'somewhere', 'nothing', 'everything', 'yourself', 'myself', 'maybe', 'today', 'tonight', 'tomorrow', 'cannot', 'forever'}
+
+
+def joins(word, b, nxt):
+    """Should syllable b join the word built so far? (only asked when the chart drew no hyphen)"""
+    if not re.fullmatch(r"[A-Za-z]+", word) or not re.fullmatch(r"[a-z]+[,.!?;]*", b['t']):
+        return False   # punctuation ends a word; a capital starts a new one; apostrophes stay put
+    x, y = word.lower(), bare(b['t'])
+    if x in ('da', 'na', 'la') or y in ('da', 'na', 'la'):
+        return False
+    if x + y in COMPOUND:
+        return True
+    if b['hy']:
+        return False   # b starts its own hyphenated word
+    if nxt and not b['t'][-1:] in ',.!?;' and re.fullmatch(r"[a-z]+[,.!?;]*", nxt['t']):
+        fwd = y + bare(nxt['t'])
+        if fwd in WORDS and y not in COMMON and not (x + y in WORDS and fwd not in WORDS):
+            return False   # b belongs with the syllable after it (a | lit-tle, by | mak-ing)
+    w = x + y
+    if x in COMMON and y in COMMON:
+        return False
+    return w in WORDS or w.rstrip('s') in WORDS or (w.endswith('ing') and w[:-3] + 'e' in WORDS)
+
+
+def build_ms(spec, sylls):
+    for n, sy in enumerate(sylls):
+        sy['n'] = n
+    for e in spec.get('chordEdits', []):
+        ch = sylls[e['at']]['chords']
+        if 'moveTo' in e:
+            ch[:] = [c for c in ch if c['c'] != e['c']]
+            sylls[e['moveTo']]['chords'].append({'c': e['c'], 'held': False})
+        elif e.get('replace'):
+            for c in ch:
+                if c['c'] == e['replace']:
+                    c['c'] = e['c']
+        else:
+            ch.append({'c': e['c'], 'held': False})
+    fixes = spec.get('fix', {})
+    secs = []
+    for s in spec['sections']:
+        toks = []
+        for row, a, b in s['take']:
+            toks += [sy for sy in sylls[a:b + 1] if not row or sy['row'] == row]
+        # syllables -> words
+        words = []
+        for k, sy in enumerate(toks):
+            prev = toks[k - 1] if k else None
+            nxt = toks[k + 1] if k + 1 < len(toks) else None
+            if words and (prev['hy'] or prev['n'] in spec.get('join', [])
+                          or (prev['n'] not in spec.get('nojoin', []) and joins(words[-1]['t'], sy, nxt))):
+                words[-1]['t'] += sy['t']
+                words[-1]['syl'].append(sy)
+            else:
+                words.append({'t': sy['t'], 'syl': [sy], 'n': sy['n']})
+        for w in words:
+            w['t'] = fixes.get(w['t'], w['t'])
+        # words -> lines
+        lines, cur = [], []
+        brk, nobrk = set(s.get('breaks', [])), set(s.get('nobreak', []))
+        for w in words:
+            cap = w['t'][:1].isupper() and w['t'].strip(',.!?') not in NOCAP
+            if cur and (w['n'] in brk or (cap and w['n'] not in nobrk)):
+                lines.append(cur); cur = []
+            cur.append(w)
+        if cur:
+            lines.append(cur)
+        out_lines, prog, last = [], [], None
+        pics = s.get('pics', [])
+        for li, ln in enumerate(lines):
+            ch = []
+            for i, w in enumerate(ln):
+                for sy in w['syl']:
+                    for c in sy['chords']:
+                        if c['c'] != last:
+                            ch.append({'i': i, 'c': c['c']})
+                            prog.append({'c': c['c'], 'cue': w['t'].strip(',.!?;')})
+                            last = c['c']
+            line = {'t': ' '.join(w['t'] for w in ln), 'ch': ch}
+            if li < len(pics) and pics[li]:
+                line['pic'] = pics[li]
+            out_lines.append(line)
+        if len(pics) and len(pics) != len(out_lines):
+            print(f"  !! {s['label']}: {len(out_lines)} lines but {len(pics)} pictures")
+        sec = {'label': s['label'], 'kind': s['kind'], 'pic': s.get('pic') or (pics[0] if pics else ''), 'keys': s.get('keys', ''),
+               'lines': out_lines, 'chords': prog}
+        for k in ('note', 'story'):
+            if s.get(k):
+                sec[k] = s[k]
+        secs.append(sec)
+    for n, s in enumerate(secs):
+        s['id'] = re.sub(r'[^a-z0-9]+', '-', s['label'].lower()).strip('-') + '-' + str(n)
+    song = {k: spec[k] for k in ('id', 'title', 'num', 'role', 'key', 'tempo') if k in spec}
+    for k in ('set', 'artist', 'listen', 'chart'):
+        if spec.get(k):
+            song[k] = spec[k]
+    song['sections'] = secs
+    return song
+
+
 OUTLINE = json.load(open(sys.argv[1]))
 songs = []
 for spec in OUTLINE['songs']:
-    songs.append(build(spec, json.load(open(spec['data']))))
-json.dump({'show': OUTLINE['show'], 'songs': songs}, open(sys.argv[2], 'w'), indent=1, ensure_ascii=False)
+    data = json.load(open(spec['data']))
+    song = build_ms(spec, data) if spec.get('format') == 'musescore' else build(spec, data)
+    for k in ('set', 'artist', 'listen', 'chart'):
+        if spec.get(k):
+            song[k] = spec[k]
+    songs.append(song)
+out = {'show': OUTLINE['show'], 'songs': songs}
+if OUTLINE.get('sets'):
+    out['sets'] = OUTLINE['sets']
+json.dump(out, open(sys.argv[2], 'w'), indent=1, ensure_ascii=False)
 for s in songs:
-    print('==', s['num'], s['title'])
+    print('==', s.get('num', ''), s['title'])
     for sec in s['sections']:
         ls = sec.get('lines', [])
-        print('  ', sec['label'], sec['kind'], f"{len(ls)} lines", ' '.join(c['c'] for c in sec['chords']), '|', ' / '.join(l['t'][:18] for l in ls[:9]))
+        print('  ', sec['label'], sec['kind'], f"{len(ls)} lines", ' '.join(c['c'] for c in sec['chords']))
+        if s.get('format') or sec.get('story') or any(l.get('pic') for l in ls):
+            for l in ls:
+                print('       ', l.get('pic', '  '), l['t'], '|', ' '.join(f"{c['c']}@{l['t'].split()[c['i']]}" for c in l['ch']))

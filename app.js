@@ -146,6 +146,14 @@ function drawSync() {
 // For every sung section: "words" (sing the whole section) and "start" (how does it start?).
 // For every different chord progression in a song: "chords".
 const songs = () => (lib ? lib.songs : []);
+// Songs come in sets (One Man, Two Guvnors; Elder Care…). The set with a deadline drives the pace and comes first.
+const sets = () => (lib && lib.sets) || (lib ? [{ id: 'show', ...lib.show }] : []);
+const setOf = (song) => { const all = sets(); return all.find((x) => x.id === song.set) || all[0]; };
+const deadlineSet = () => sets().find((x) => x.deadline) || null;
+function queueSongs() {
+  const all = songs(), d = deadlineSet();
+  return d ? all.filter((s) => setOf(s) === d).concat(all.filter((s) => setOf(s) !== d)) : all;
+}
 const sung = (sec) => Boolean(sec.lines && sec.lines.length);
 function progKey(sec) { return sec.chords.map((c) => c.c).join(' '); }
 const itemCache = new Map();
@@ -175,16 +183,20 @@ const isDue = (it, d = today()) => isSeen(it) && progress[it.id].due <= d;
 
 function nextNewSections(n) {
   const out = [];
-  for (const song of songs()) for (const it of itemsFor(song)) {
+  for (const song of queueSongs()) for (const it of itemsFor(song)) {
     if (it.type === 'words' && !isSeen(it)) { out.push({ song, sec: it.sec }); if (out.length >= n) return out; }
   }
   return out;
 }
-function unseenCount() { return allItems().filter((it) => it.type === 'words' && !isSeen(it)).length; }
+function unseenCount() {
+  const d = deadlineSet();
+  return songs().filter((s) => !d || setOf(s) === d).flatMap(itemsFor).filter((it) => it.type === 'words' && !isSeen(it)).length;
+}
 // New sections a day so everything is learned a week before the deadline.
 function pace() {
-  if (!lib) return 1;
-  const days = Math.max(1, daysBetween(today(), lib.show.deadline) - 7);
+  const d = deadlineSet() || (lib && lib.show);
+  if (!d || !d.deadline) return 1;
+  const days = Math.max(1, daysBetween(today(), d.deadline) - 7);
   return Math.max(1, Math.ceil(unseenCount() / days));
 }
 function mastery(song, type) {
@@ -268,8 +280,10 @@ function songById(id) { return songs().find((s) => s.id === id); }
 
 function render() {
   if (!lib) return renderWelcome();
-  app.classList.toggle('wide', state.view === 'song');
+  app.classList.toggle('wide', state.view === 'song' || state.view === 'chart');
   if (state.view === 'song') return renderSong();
+  if (state.view === 'story') return renderStory();
+  if (state.view === 'chart') return renderChart();
   if (state.view === 'section') return renderSection();
   if (state.view === 'practice') return renderPractice();
   if (state.view === 'guitar') return renderGuitar();
@@ -290,6 +304,8 @@ const ICON = {
   guitar: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4l6 6"/><path d="M17 7l-9.5 9.5a3 3 0 1 1-2-2L15 5"/><circle cx="7" cy="17" r="1"/></svg>',
   next: '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
   prev: '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  book: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7"/></svg>',
+  sheet: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h8"/></svg>',
   music: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
 };
 
@@ -306,7 +322,7 @@ function renderWelcome() {
 
 /* ----- Today ----- */
 function renderToday() {
-  const show = lib.show, left = daysBetween(today(), show.deadline);
+  const show = deadlineSet() || lib.show, left = daysBetween(today(), show.deadline);
   const cards = buildSession(state.mode);
   state.preview = cards;
   const rows = describe(cards);
@@ -340,14 +356,17 @@ function renderToday() {
     <section class="songs" aria-labelledby="songs-title">
       <div class="songs-head"><h2 class="card-title" id="songs-title">Your songs</h2>
         <div class="legend" aria-hidden="true"><span>Starts</span><span>Words</span><span>Chords</span></div></div>
-      ${songs().map((s) => `<button type="button" class="songrow" data-song="${esc(s.id)}">
-        <span class="num">${esc(s.num)}</span>
-        <span class="t"><b>${esc(s.title)}</b><span>${esc(s.role)}</span></span>
+      ${sets().map((set) => {
+        const list = songs().filter((s) => setOf(s) === set);
+        return list.length ? `${sets().length > 1 ? `<div class="set-head">${esc(set.title)}</div>` : ''}${list.map((s) => `<button type="button" class="songrow" data-song="${esc(s.id)}">
+        <span class="num">${esc(s.num || songPic(s))}</span>
+        <span class="t"><b>${esc(s.title)}</b><span>${esc(s.artist ? `${s.artist} · ${s.role}` : s.role)}</span></span>
         <span class="bars" aria-label="Starts ${pct(mastery(s, 'start'))}, words ${pct(mastery(s, 'words'))}, chords ${pct(mastery(s, 'chords'))}">
           <span class="bar"><i style="width:${pct(mastery(s, 'start'))}"></i></span>
           <span class="bar"><i style="width:${pct(mastery(s, 'words'))}"></i></span>
           <span class="bar teal"><i style="width:${pct(mastery(s, 'chords'))}"></i></span>
-        </span></button>`).join('')}
+        </span></button>`).join('')}` : '';
+      }).join('')}
     </section>`;
   app.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { state.mode = b.dataset.mode; store.set('mode', state.mode); renderToday(); }; });
   app.querySelectorAll('[data-song]').forEach((b) => { b.onclick = () => go('song', { songId: b.dataset.song }); });
@@ -360,6 +379,10 @@ function renderToday() {
   };
 }
 const pct = (x) => `${Math.round(x * 100)}%`;
+const songPic = (song) => (song.sections.find((x) => x.pic) || {}).pic || '♪';
+const linePics = (sec) => (sec.lines || []).filter((l) => !l.others).map((l) => l.pic).filter(Boolean);
+const hasStory = (song) => song.sections.some((x) => x.story || linePics(x).length);
+const altKind = (sec) => (sec.kind === 'chorus' || sec.kind === 'bridge' ? 'chorus' : '');
 
 /* ----- Story map ----- */
 function mapRows(song) {
@@ -373,24 +396,35 @@ function mapRows(song) {
   if (cur.length) rows.push(cur);
   return rows;
 }
-function startWords(sec) {
-  const first = sec.lines.find((l) => !l.others) || sec.lines[0];
-  const w = first.t.split(' ');
-  return `“${w.slice(0, Math.min(3, w.length)).join(' ')}${w.length > 3 ? '…' : ''}”`;
+// The first few words of a section: enough to tell it apart from the song's other sections
+// (four verses that all start "Hey Jude, don't…" show "…don't make it bad", "…don't be afraid").
+function startWords(sec, song) {
+  const firstLine = (x) => ((x.lines || []).find((l) => !l.others) || { t: '' }).t.split(' ');
+  const w = firstLine(sec);
+  const others = song ? song.sections.filter((x) => x !== sec && sung(x)).map(firstLine) : [];
+  const plain = (ws, k) => ws.slice(0, k).join(' ').toLowerCase().replace(/[,.!?;:"“”]/g, '');
+  let n = Math.min(3, w.length);
+  // lines word-for-word the same as this one can't be told apart, so they don't count
+  const rivals = others.filter((o) => plain(o, 99) !== plain(w, 99));
+  while (n < Math.min(7, w.length) && rivals.some((o) => o.length >= n && plain(o, n) === plain(w, n))) n++;
+  return `“${w.slice(0, n).join(' ')}${w.length > n ? '…' : ''}”`;
 }
 function renderSong() {
   const song = songById(state.songId);
   if (!song) return go('today');
   const rows = mapRows(song);
   const hidden = state.hideMap;
+  const fresh = itemsFor(song).find((it) => it.type === 'words' && !isSeen(it));
   const secCard = (sec) => {
     const idx = song.sections.indexOf(sec);
     if (!sung(sec)) {
       return `<div class="pill${sec.mine || /^you/i.test(sec.note || '') ? ' mine' : ''}"><b>${esc(sec.label)}</b><span>${esc(sec.note || '')}</span>${mapShow.chords && sec.chords.length ? `<span class="chs">${esc(sec.chords.map((c) => c.c).join(' '))}</span>` : ''}</div>`;
     }
-    return `<button type="button" class="sec ${sec.kind === 'chorus' ? 'chorus' : ''}" data-sec="${idx}">
-      <span class="lab"><span>${esc(sec.label)}</span>${mapShow.pics && sec.pic ? `<span class="pic">${esc(sec.pic)}</span>` : ''}</span>
-      ${mapShow.starts ? `<span class="start">${esc(startWords(sec))}</span>` : ''}
+    const pics = linePics(sec);
+    return `<button type="button" class="sec ${altKind(sec)}" data-sec="${idx}">
+      <span class="lab"><span>${esc(sec.label)}</span>${mapShow.pics && sec.pic && !pics.length ? `<span class="pic">${esc(sec.pic)}</span>` : ''}</span>
+      ${mapShow.pics && pics.length ? `<span class="strip">${esc(pics.join(' '))}</span>` : ''}
+      ${mapShow.starts ? `<span class="start">${esc(startWords(sec, song))}</span>` : ''}
       <span class="keys">${esc(sec.keys || '')}</span>
       ${mapShow.chords ? `<span class="chs">${esc(sec.chords.map((c) => c.c).join(' '))}</span>` : ''}
     </button>`;
@@ -399,13 +433,15 @@ function renderSong() {
     <div class="song-head">
       <button type="button" class="btn icon" id="back" aria-label="Back to Today" title="Back">${ICON.back}</button>
       <div class="grow"><h1 class="song-title">${esc(song.title)}</h1>
-        <p class="facts">Key of ${esc(song.key)} · ${esc(song.tempo)} · you: ${esc(song.role.charAt(0).toLowerCase() + song.role.slice(1))}</p></div>
+        <p class="facts">${song.artist ? `${esc(song.artist)} · ` : ''}Key of ${esc(song.key)} · ${esc(song.tempo)} · you: ${esc(song.role.charAt(0).toLowerCase() + song.role.slice(1))}</p></div>
     </div>
     <div class="chips" role="group" aria-label="Show on the map">
       <button type="button" class="chip${mapShow.pics ? ' on' : ''}" data-show="pics" aria-pressed="${mapShow.pics}">Pictures</button>
       <button type="button" class="chip${mapShow.starts ? ' on' : ''}" data-show="starts" aria-pressed="${mapShow.starts}">Starts</button>
       <button type="button" class="chip${mapShow.chords ? ' on' : ''}" data-show="chords" aria-pressed="${mapShow.chords}">Chords</button>
-      <a class="chip" href="https://music.apple.com/us/search?term=${encodeURIComponent(`One Man Two Guvnors ${song.title}`)}" target="_blank" rel="noopener">${ICON.music} Listen</a>
+      ${hasStory(song) ? `<button type="button" class="chip" id="story">${ICON.book} Story</button>` : ''}
+      ${song.chart ? `<button type="button" class="chip" id="chart">${ICON.sheet} Chart</button>` : ''}
+      <a class="chip" href="https://music.apple.com/us/search?term=${encodeURIComponent(song.listen || `${setOf(song).title} ${song.title}`)}" target="_blank" rel="noopener">${ICON.music} Listen</a>
     </div>
     <div class="map${hidden ? ' hidden' : ''}">
       ${rows.map((row) => `<div class="map-row">${row.map((sec, i) => `${i ? `<span class="arrow">${ICON.arrow}</span>` : ''}${secCard(sec)}`).join('')}</div>`).join('')}
@@ -415,7 +451,8 @@ function renderSong() {
       <div class="btns">
         <button type="button" class="btn" id="hide">${hidden ? 'Show the words' : 'Hide the words'}</button>
         <button type="button" class="btn" id="song-gm">${ICON.guitar} Guitar mode</button>
-        <button type="button" class="btn primary" id="quiz">Quiz me on this song</button>
+        <button type="button" class="btn${fresh ? '' : ' primary'}" id="quiz">Quiz me on this song</button>
+        ${fresh ? `<button type="button" class="btn primary" id="learn">Learn ${esc(fresh.sec.label)}</button>` : ''}
       </div>
     </div>`;
   $('back').onclick = () => go('today');
@@ -424,6 +461,106 @@ function renderSong() {
   $('hide').onclick = () => { state.hideMap = !state.hideMap; renderSong(); };
   $('song-gm').onclick = () => startGuitar(song);
   $('quiz').onclick = () => startSession(itemsFor(song).filter((it) => it.type === 'start').map((it) => ({ it })), song.title);
+  if ($('learn')) $('learn').onclick = () => startSession(itemsFor(song).filter((it) => it.sec === fresh.sec && !isSeen(it)).map((it) => ({ it, learn: true })), `${song.title}: ${fresh.sec.label}`);
+  if ($('story')) $('story').onclick = () => go('story', { storyOpen: new Set() });
+  if ($('chart')) $('chart').onclick = () => go('chart');
+}
+
+/* ----- The story: each part told in a sentence, then one picture per line ----- */
+function renderStory() {
+  const song = songById(state.songId);
+  if (!song) return go('today');
+  const open = state.storyOpen || (state.storyOpen = new Set());
+  const firsts = store.get('story-firsts', true);
+  const all = [];
+  song.sections.forEach((sec, si) => { if (sung(sec)) sec.lines.forEach((l, li) => { if (!l.others) all.push(`${si}-${li}`); }); });
+  const allOpen = all.length && all.every((k) => open.has(k));
+  app.innerHTML = `
+    <div class="song-head">
+      <button type="button" class="btn icon" id="back" aria-label="Back to the story map" title="Back">${ICON.back}</button>
+      <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">The story</h1></div>
+    </div>
+    <p class="cap">Read each part's little story and picture it. Then sing it looking only at the pictures. Tap a picture to see its line.</p>
+    <div class="chips">
+      <button type="button" class="chip${firsts ? ' on' : ''}" id="st-firsts" aria-pressed="${firsts}">First words</button>
+      <button type="button" class="chip" id="st-all">${allOpen ? 'Hide all the lines' : 'Show all the lines'}</button>
+    </div>
+    <div class="story-list">
+      ${song.sections.map((sec, si) => (!sung(sec)
+        ? `<div class="story-gap"><b>${esc(sec.label)}</b>${sec.note ? ` · ${esc(sec.note)}` : ''}</div>`
+        : `<section class="story-sec ${altKind(sec)}">
+            <div class="story-head"><span class="lab">${esc(sec.label)}</span>${sec.keys ? `<span class="cap">${esc(sec.keys)}</span>` : ''}</div>
+            ${sec.story ? `<p class="story-text">${esc(sec.story)}</p>` : ''}
+            <div class="slines">${sec.lines.map((l, li) => {
+              if (l.others) return '';
+              const k = `${si}-${li}`, w = l.t.split(' ');
+              return `<button type="button" class="sline${open.has(k) ? ' open' : ''}" data-k="${k}" aria-expanded="${open.has(k)}">
+                <span class="sp">${esc(l.pic || sec.pic || '•')}</span>
+                <span class="st">${firsts || open.has(k) ? `<b>${esc(w[0])}</b>` : ''}${open.has(k) ? ` ${esc(w.slice(1).join(' '))}` : (firsts ? ' <span class="dots">…</span>' : '<span class="dots">tap to see the line</span>')}</span>
+              </button>`;
+            }).join('')}</div>
+          </section>`)).join('')}
+    </div>
+    <div class="go-row">
+      <button type="button" class="btn big" id="st-gm">${ICON.guitar} Guitar mode</button>
+      <button type="button" class="btn primary big" id="st-quiz">Quiz me on how each part starts</button>
+    </div>`;
+  $('back').onclick = () => go('song');
+  $('st-firsts').onclick = () => { store.set('story-firsts', !firsts); renderStory(); };
+  $('st-all').onclick = () => { if (allOpen) open.clear(); else all.forEach((k) => open.add(k)); renderStory(); };
+  app.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { const k = b.dataset.k; if (open.has(k)) open.delete(k); else open.add(k); renderStory(); }; });
+  $('st-gm').onclick = () => startGuitar(song);
+  $('st-quiz').onclick = () => startSession(itemsFor(song).filter((it) => it.type === 'start').map((it) => ({ it })), song.title);
+}
+
+/* ----- The chart the words came from (page pictures kept in the private data repo, saved for offline) ----- */
+const CHART_CACHE = 'ob-charts';   // not "offbook-…": the service worker clears those on every update
+const chartKey = (path) => new URL(`chart-cache/${path}`, location.href).href;
+async function chartPage(path) {
+  try { const hit = await (await caches.open(CHART_CACHE)).match(chartKey(path)); if (hit) return URL.createObjectURL(await hit.blob()); } catch (e) { /* no cache here */ }
+  const key = syncKey();
+  let res = null;
+  if (key && navigator.onLine) {
+    try { res = await fetch(REPO + path, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/vnd.github.raw' } }); } catch (e) { res = null; }
+  }
+  if (!res || !res.ok) { try { res = await fetch(`private/${path}`, { cache: 'no-store' }); } catch (e) { res = null; } }   // testing on the Mac
+  if (!res || !res.ok) return '';
+  const blob = await res.blob();
+  try { await (await caches.open(CHART_CACHE)).put(chartKey(path), new Response(blob, { headers: { 'Content-Type': 'image/png' } })); } catch (e) { /* full or private mode */ }
+  return URL.createObjectURL(blob);
+}
+// Save every chart for offline (a gig with no signal), and drop pages no song uses any more.
+async function keepCharts() {
+  if (!lib || !('caches' in window)) return;
+  try {
+    const want = new Set(songs().flatMap((s) => (s.chart ? s.chart.pages : [])).map(chartKey));
+    const cache = await caches.open(CHART_CACHE);
+    for (const req of await cache.keys()) if (!want.has(req.url)) await cache.delete(req);
+    for (const s of songs()) for (const p of (s.chart ? s.chart.pages : [])) {
+      if (!(await cache.match(chartKey(p)))) { const u = await chartPage(p); if (u) URL.revokeObjectURL(u); }
+    }
+  } catch (e) { /* try again next time */ }
+}
+function renderChart() {
+  const song = songById(state.songId);
+  if (!song || !song.chart) return go('song');
+  const pages = song.chart.pages;
+  app.innerHTML = `
+    <div class="song-head">
+      <button type="button" class="btn icon" id="back" aria-label="Back to the story map" title="Back">${ICON.back}</button>
+      <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">The chart</h1>
+        <p class="facts">${esc(song.chart.file || '')} · ${pages.length} page${pages.length === 1 ? '' : 's'} · pinch to zoom</p></div>
+    </div>
+    <div class="chart-pages">${pages.map((p, i) => `<figure class="chart-page" id="cp-${i}"><div class="cap">Page ${i + 1}: loading…</div></figure>`).join('')}</div>`;
+  $('back').onclick = () => go('song');
+  const token = (state.chartToken = {});
+  pages.forEach(async (p, i) => {
+    const url = await chartPage(p);
+    const fig = $(`cp-${i}`);
+    if (state.chartToken !== token || state.view !== 'chart' || !fig) { if (url) URL.revokeObjectURL(url); return; }
+    fig.innerHTML = url ? `<img src="${url}" alt="${esc(song.title)}, page ${i + 1} of the chart">`
+      : `<div class="cap">Page ${i + 1} didn’t load. ${navigator.onLine ? 'Check your access key in Settings.' : 'You look offline; it loads once you’re back online.'}</div>`;
+  });
 }
 
 /* ----- One section, all the words ----- */
@@ -432,7 +569,7 @@ function lineHTML(line, level, chords) {
   const words = fadeLine(line.t, level === 4 ? 0 : level).split(' ');
   const at = {};
   (line.ch || []).forEach((c) => { at[c.i] = (at[c.i] ? `${at[c.i]} ` : '') + c.c; });
-  return `<div class="lline">${words.map((w, i) => `<span class="w"><span class="c">${chords && at[i] ? esc(at[i]) : ''}</span><span>${esc(w)}</span></span>`).join('')}</div>`;
+  return `<div class="lline">${line.pic ? `<span class="w lpic"><span class="c"></span><span>${esc(line.pic)}</span></span>` : ''}${words.map((w, i) => `<span class="w"><span class="c">${chords && at[i] ? esc(at[i]) : ''}</span><span>${esc(w)}</span></span>`).join('')}</div>`;
 }
 function renderSection() {
   const song = songById(state.songId);
@@ -446,6 +583,7 @@ function renderSection() {
       <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">${esc(sec.label)} ${sec.pic ? esc(sec.pic) : ''}</h1>
       ${sec.note ? `<p class="facts">${esc(sec.note)}</p>` : ''}</div>
     </div>
+    ${sec.story ? `<p class="story-text">${esc(sec.story)}</p>` : ''}
     <div class="levels" role="group" aria-label="Help level">${LEVELS.slice(0, 4).concat('Chords off').map((l, i) => `<button type="button" class="btn${(i < 4 ? level === i : state.noChords) ? ' on' : ''}" data-l="${i}" aria-pressed="${i < 4 ? level === i : Boolean(state.noChords)}">${l}</button>`).join('')}</div>
     <div class="card"><div class="lyrics${state.noChords ? ' no-chords' : ''}">${sec.lines.map((l) => lineHTML(l, level, true)).join('')}</div></div>
     <p class="cap">Chord changes: ${esc(sec.chords.map((c) => c.c).join(' → '))}</p>
@@ -525,15 +663,18 @@ function wordsBody(s, card) {
     : isStart ? `How does <em>${esc(sec.label)}</em> start?` : `Sing <em>${esc(sec.label)}</em>`;
   let inner;
   if (level === 4) {
-    inner = `<div class="pic-only"><span class="p">${esc(sec.pic || '?')}</span><span>${esc(sec.keys || '')}</span></div>`;
+    // Picture only: one picture per line when the song has them (just the first for "how does it start?")
+    const pics = lines.filter((l) => !l.others).map((l) => l.pic).filter(Boolean);
+    inner = `<div class="pic-only"><span class="p${pics.length > 1 ? ' many' : ''}">${esc(pics.length ? pics.join(' ') : sec.pic || '?')}</span><span>${esc(isStart ? sec.label : sec.keys || '')}</span></div>`;
   } else {
     inner = lines.map((l, i) => l.others
       ? `<div class="ln others">(${esc(l.t)})</div>`
-      : `<div class="ln${i === 0 ? ' first' : ''}">${esc(fadeLine(l.t, level))}</div>`).join('');
+      : `<div class="ln${i === 0 ? ' first' : ''}">${l.pic ? `<span class="lp">${esc(l.pic)}</span>` : ''}${esc(fadeLine(l.t, level))}</div>`).join('');
   }
   const learnNote = card.learn && it.type === 'words' && s.level === 0 && !s.revealed
     ? '<p class="cap">New one. Read it through, sing it a couple of times, then try it with less help (tap A b c).</p>' : '';
-  return `<h1 class="ask">${ask}</h1>${learnNote}
+  const story = card.learn && !isStart && sec.story && !s.revealed ? `<p class="story-text">${esc(sec.story)}</p>` : '';
+  return `<h1 class="ask">${ask}</h1>${learnNote}${story}
     <div class="box${level === 2 ? ' letters' : ''}${isStart ? ' small' : ''}">${inner}</div>
     <div><div class="cap" style="margin-bottom:6px">Help level</div>
     <div class="levels" role="group" aria-label="Help level">${LEVELS.map((l, i) => `<button type="button" class="btn${!s.revealed && s.level === i ? ' on' : ''}" data-level="${i}" aria-pressed="${!s.revealed && s.level === i}">${l}</button>`).join('')}</div></div>
@@ -652,10 +793,11 @@ function renderGuitar() {
     const ch = (line.ch || []).map((c) => c.c);
     const strip = (carry && ch[0] !== carry && !(line.ch || []).some((c) => c.i === 0) ? [carry] : []).concat(ch);
     chordsHTML = (strip.length ? strip : [carry || '—']).map((c, i) => `<div class="${i === 0 ? 'now' : ''}">${esc(c)}</div>`).join('');
-    const word = (l) => (lvl === 4 ? fadeLine(l.t, 3) : fadeLine(l.t, lvl));
+    const word = (l) => (lvl === 4 ? (l.pic ? '' : fadeLine(l.t, 3)) : fadeLine(l.t, lvl));
+    const pic = (l, cls) => (l.pic ? `<span class="${cls}">${esc(l.pic)}</span> ` : '');
     middle = `${prev ? `<div class="gm-prev${letters}">${esc(fadeLine(prev.t, Math.max(2, lvl === 4 ? 3 : lvl)))}</div>` : `<div class="gm-prev">${sec.pic ? esc(sec.pic) + ' ' : ''}${esc(sec.label)}</div>`}
-      <div class="gm-now${letters}">${esc(word(line))}</div>
-      ${next ? `<div class="gm-next${letters}">${esc(fadeLine(next.t, Math.max(lvl, 2) === 4 ? 3 : Math.max(lvl, 2)))}</div>` : '<div class="gm-next"> </div>'}`;
+      <div class="gm-now${letters}">${pic(line, 'gm-pic')}${esc(word(line))}</div>
+      ${next ? `<div class="gm-next${letters}">${pic(next, 'gm-pic-s')}${esc(fadeLine(next.t, Math.max(lvl, 2) === 4 ? 3 : Math.max(lvl, 2)))}</div>` : '<div class="gm-next"> </div>'}`;
   }
   app.innerHTML = `<div class="gm">
     <div class="gm-top">
@@ -795,4 +937,5 @@ render();
   if (got) { itemCache.clear(); render(); }
   else if (!lib) render();
   syncNow();
+  keepCharts();
 })();
