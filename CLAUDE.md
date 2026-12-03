@@ -1,0 +1,101 @@
+<!-- shared-preferences:start -->
+## David's preferences (shared across all of David's apps)
+
+This section is the same in every one of David's app repos. If David states a new general preference
+(not specific to this app), add it here, in this file, and commit it. David's Mac copies it to the other repos.
+
+**Who David is.** A guitar teacher and gigging guitarist (he/him) who builds personal and teaching apps with Claude.
+Comfortable with tech but not a programmer: explain in plain words, skip jargon, keep replies short and
+concrete. Likes to see things working: verify before saying "done".
+
+**How the apps are built and hosted**
+- Public web apps on GitHub Pages under the **davyrockett** GitHub account (never an Artifact or a hosted
+  service). Live at `https://www.davyrockett.com/<repo>/` (since 2026-10-18; old
+  `davyrockett.github.io` links redirect there). The website itself is the `davyrockett.github.io` repo.
+- Each app: `index.html` (+ `app.js` / `styles.css` when bigger), `sw.js` service worker for offline use
+  with an update banner, `manifest.webmanifest`, `icons/` drawn by `tools/make-icons.py`, a
+  `Start <App>.command` for local testing on the Mac, and a README written for David.
+- **`move.js`** (since 2026-10-17): every app loads `move.js` as its first script and lists it in `sw.js`
+  `ASSETS`. It carries the app's settings over when the apps move from davyrockett.github.io to
+  davyrockett.com (plan: `Claude Apps/move-to-davyrockett-com.md`; master copy `Claude Apps/tools/move.js`).
+  Keep it; a new app gets a copy with `data-keep` set to its own localStorage key prefix.
+- **`suite.js`** (since 2026-10-18): every app also loads `<script src="suite.js" defer></script>` (in `ASSETS` too).
+  It shows an "All apps" button when the app was opened from David's app suite (www.davyrockett.com/apps, one Home
+  Screen icon for everything; master copy `Claude Apps/tools/suite.js`). New apps get it too. If a new app syncs,
+  add it to `SYNCED` in the website's `apps/launcher.js` so the suite's one access key reaches it.
+- **`share.js`** (since 2026-10-19): Settings in every app has a **Share** section (the app's link, "Copy link",
+  and "Share…" where the device can). Load `<script src="share.js" defer></script>` (in `ASSETS` too) and add a
+  `data-share` block using the app's own classes (see `Claude Apps/tools/share.js`). First Frets has its own
+  share section with a QR code instead.
+- **Every change must bump the version** (`tools/bump.sh` where it exists, otherwise `VERSION` in `sw.js`
+  and the matching app version). Without it, installed copies on phones never update.
+- Settings (gear icon) always has **Appearance: Light / Dark / Auto** and **Check for updates**.
+  Apps open in **Light** unless changed in Settings.
+- Design follows David's First Frets app: warm off-white / dark-brown palette, bright orange accent (#F57C14; dark mode #FF9433; David tried his logo orange #E27039, too red) and
+  davyrockett grey secondary text (#676767; dark mode #A3A3A3),
+  Big Shoulders Display headings, Atkinson Hyperlegible body text, works well on a phone.
+- Data lives on the device (localStorage / IndexedDB). Apps whose data must sync between phone and Mac
+  use a separate `davyrockett/<app>-data` repo (`data.json`) and an access key pasted into Settings.
+  Never commit keys, tokens or anything in `private/`.
+- **Publish when done:** commit, push to `main`, and confirm the live site shows the new version.
+  End with a brief summary of what changed. David's Mac pulls GitHub changes into its Dropbox copy
+  automatically, so pushing is all that's needed.
+
+**Taste**
+- Labels and descriptions plain and descriptive. Jokes belong in names (e.g. "Page Fright"), not taglines.
+- Keep screens uncluttered: show extra controls only when they're relevant.
+- Nothing should jump around: when a control doesn't apply, grey it out in place rather than hiding it, and
+  reserve space for things that appear, so other controls never shift.
+- **Pop-ups close with a tap outside** (David, 2026-10-31): any settings sheet or pop-up closes when you tap or
+  click outside it, and still keeps its own Close / Done button. Forms with typing ask "Discard your changes?" first.
+- **No AI voices, ever:** no text-to-speech or synthesised singing in any app. Use written instructions on
+  screen, and instrument or synth sounds for audio.
+- Commit messages: a short, plain description of the change.
+- When renaming or moving an app, keep the old address working with a redirect repo.
+
+**New apps:** create the repo under davyrockett and turn on GitHub Pages; David's Mac downloads new
+davyrockett repos into `~/Dropbox/Local/Claude Apps/` automatically. Give each new app its own CLAUDE.md
+with this section (copy it from any other app) plus an "## This app" section.
+Also add every new app to David's unlinked app list, **www.davyrockett.com/apps** (`apps/index.html` in the
+website repo, `Claude Apps/website`): icon, name and one-line description, in the right group.
+<!-- shared-preferences:end -->
+
+## This app
+
+Off Book: helps David memorize lyrics (and chord progressions) for shows and gigs. He "REALLY struggles with memorization";
+his specific problem is **blanking on the start** of a line or verse (once going he's fine). First show: One Man, Two
+Guvnors (Cygnet Theatre), band fully off book by **tech, Feb 12 2027**. Live: https://www.davyrockett.com/off-book/
+Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, build it").
+
+- **Lyrics are private.** They're copyrighted, so they never go in this public repo. Songs live in the PRIVATE
+  `davyrockett/off-book-data` repo (`songs.json`, plus `outline.json` = section starts, pictures and key words) and
+  progress in `progress.json` there. The app reads them with David's access key (`ob.sync-token`, or any other app's
+  key on this site). `private/` (gitignored) holds a local `songs.json` used only when testing on the Mac.
+- **Never retype lyrics by hand** (a session got flagged for that). They come out of David's score PDFs with
+  `tools/extract.py` (top lyric line of each system, chords, typed extra verses) and `tools/build.py` (splits into
+  sections/lines from `outline.json`). Scores: `~/Dropbox/Local/Sheet Music/Musicals/OM2G/One Man Score/`.
+  To rebuild: run extract.py on each score (see build.py's outline `data` names), then
+  `python3 tools/build.py outline.json songs.json`, then upload songs.json to off-book-data.
+- **What it drills:** for each sung section a "words" item and a "start" item (How does Verse 2 start?, shown after
+  the last line of what came before), and one "chords" item per different progression in a song (chord changes in
+  order, each with the word it lands on). Grades Missed / Shaky / Got it (honor system, David's choice). Spacing:
+  boxes 0–6, back in 0/1/2/4/7/12/20 days; Shaky = tomorrow; Missed = again this session.
+- **Fading help** (the core idea): Full → Gaps → first letters (A b c) → first word → Picture only (emoji + key words).
+  The level follows how well an item is known; David can tap another level any time.
+- **Today screen:** days until the deadline, Quick / Normal / Long (his time varies), what's in the session, songs with
+  three bars (starts, words, chords). New sections per day = what's left ÷ (days to deadline − 7), at least 1.
+- **Story map** per song: rows per verse "chapter", each section a card with picture, first words, key words, chords
+  toggle; solos as dashed pills (his harmonica solo in amber). "Hide the words" + "Quiz me on this song".
+  Tap a card for the whole section with chords over the words. "Listen" opens Apple Music search (cast album is on
+  Apple Music; a web app can't play it directly).
+- **Guitar mode** (David: "I WILL sometimes have my guitar"): one line at a time, huge, that line's chords on top
+  (with the chord carried over from before), help level button, tap right/left side or a Bluetooth page-turner
+  (arrow / page / space keys) to move, Peek, screen kept on (Wake Lock), Missed/Shaky/Got it after each section.
+- **Morning Today note:** the 8 AM task reads `progress.json` (its `summary`) and adds one Off Book line.
+- **Look:** the dark stage look from the mock-ups (Fraunces headings, Inter text, amber words, teal chords), **Dark by
+  default** because that's what David approved; Light/Auto in Settings. Emoji pictures (he likes emoji style).
+- Practises on iPad (couch), phone (spare minutes) and sometimes with guitar. Not in the car.
+- Later (David said): his solo/background-gig songs; a running-order drill (song → instrument → harmonica key) for OM2G.
+  Backup vocals on other OM2G songs aren't in yet.
+- **Publish:** `tools/bump.sh`, commit, push, check the live `sw.js` version. Test locally on port 8785
+  (`Start Off Book.command`, or `off-book` in daily-practice's launch.json). localStorage keys start with `ob.`.
