@@ -199,6 +199,7 @@ function pace() {
   const days = Math.max(1, daysBetween(today(), d.deadline) - 7);
   return Math.max(1, Math.ceil(unseenCount() / days));
 }
+const started = (song) => itemsFor(song).some(isSeen);
 function mastery(song, type) {
   const its = itemsFor(song).filter((it) => it.type === type);
   if (!its.length) return 0;
@@ -273,7 +274,7 @@ function defaultLevel(card) {
 }
 
 /* ---------- app state + views ---------- */
-const state = { view: 'today', mode: store.get('mode', 'normal'), songId: null, secIdx: 0, session: null, gm: null };
+const state = { view: 'today', mode: store.get('mode', 'normal'), songId: null, secIdx: 0, session: null, gm: null, openSets: new Set(), songQuery: {} };
 const mapShow = store.get('map-show', { pics: true, starts: true, chords: false });
 const app = $('app');
 function songById(id) { return songs().find((s) => s.id === id); }
@@ -357,8 +358,16 @@ function renderToday() {
       <div class="songs-head"><h2 class="card-title" id="songs-title">Your songs</h2>
         <div class="legend" aria-hidden="true"><span>Starts</span><span>Words</span><span>Chords</span></div></div>
       ${sets().map((set) => {
-        const list = songs().filter((s) => setOf(s) === set);
-        return list.length ? `${sets().length > 1 ? `<div class="set-head">${esc(set.title)}</div>` : ''}${list.map((s) => `<button type="button" class="songrow" data-song="${esc(s.id)}">
+        const all = songs().filter((s) => setOf(s) === set);
+        // A big set (Elder Care) shows the songs you've started; the rest open with "All N songs", with a search box.
+        const big = !set.deadline && all.length > 8, open = big && state.openSets.has(set.id);
+        const q = (state.songQuery[set.id] || '').trim().toLowerCase();
+        const list = !big ? all : open ? all.filter((s) => !q || `${s.title} ${s.artist || ''}`.toLowerCase().includes(q)) : all.filter(started);
+        const head = sets().length > 1 ? `<div class="set-head">${esc(set.title)}${big ? ` <span class="set-count">${all.length} songs</span>` : ''}</div>` : '';
+        const tools = big ? `<div class="set-tools">${open ? `<input type="search" class="set-search" data-search="${esc(set.id)}" placeholder="Find a song" value="${esc(state.songQuery[set.id] || '')}" aria-label="Find a song in ${esc(set.title)}">` : ''}
+          <button type="button" class="btn small" data-set-toggle="${esc(set.id)}">${open ? 'Show just the ones I’ve started' : `All ${all.length} songs`}</button></div>` : '';
+        const empty = big && !list.length ? `<p class="empty">${open ? 'No song matches that.' : 'None started yet. Tap “All songs” to pick one.'}</p>` : '';
+        return all.length ? `${head}${tools}${empty}${list.map((s) => `<button type="button" class="songrow" data-song="${esc(s.id)}">
         <span class="num">${esc(s.num || songPic(s))}</span>
         <span class="t"><b>${esc(s.title)}</b><span>${esc(s.artist ? `${s.artist} · ${s.role}` : s.role)}</span></span>
         <span class="bars" aria-label="Starts ${pct(mastery(s, 'start'))}, words ${pct(mastery(s, 'words'))}, chords ${pct(mastery(s, 'chords'))}">
@@ -370,6 +379,18 @@ function renderToday() {
     </section>`;
   app.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { state.mode = b.dataset.mode; store.set('mode', state.mode); renderToday(); }; });
   app.querySelectorAll('[data-song]').forEach((b) => { b.onclick = () => go('song', { songId: b.dataset.song }); });
+  app.querySelectorAll('[data-set-toggle]').forEach((b) => { b.onclick = () => {
+    const id = b.dataset.setToggle;
+    if (state.openSets.has(id)) state.openSets.delete(id); else state.openSets.add(id);
+    renderToday();
+  }; });
+  app.querySelectorAll('[data-search]').forEach((inp) => { inp.oninput = () => {
+    state.songQuery[inp.dataset.search] = inp.value;
+    const pos = inp.selectionStart;
+    renderToday();
+    const again = app.querySelector(`[data-search="${inp.dataset.search}"]`);
+    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+  }; });
   $('open-settings').onclick = openSettings;
   $('start').onclick = () => startSession(state.preview, 'Today');
   $('gm-pick').onclick = () => {
@@ -433,7 +454,7 @@ function renderSong() {
     <div class="song-head">
       <button type="button" class="btn icon" id="back" aria-label="Back to Today" title="Back">${ICON.back}</button>
       <div class="grow"><h1 class="song-title">${esc(song.title)}</h1>
-        <p class="facts">${song.artist ? `${esc(song.artist)} · ` : ''}Key of ${esc(song.key)} · ${esc(song.tempo)} · you: ${esc(song.role.charAt(0).toLowerCase() + song.role.slice(1))}</p></div>
+        <p class="facts">${song.artist ? `${esc(song.artist)} · ` : ''}Key of ${esc(song.key)} · ${song.tempo ? `${esc(song.tempo)} · ` : ''}you: ${esc(song.role.charAt(0).toLowerCase() + song.role.slice(1))}</p></div>
     </div>
     <div class="chips" role="group" aria-label="Show on the map">
       <button type="button" class="chip${mapShow.pics ? ' on' : ''}" data-show="pics" aria-pressed="${mapShow.pics}">Pictures</button>
@@ -529,14 +550,16 @@ async function chartPage(path) {
   try { await (await caches.open(CHART_CACHE)).put(chartKey(path), new Response(blob, { headers: { 'Content-Type': 'image/png' } })); } catch (e) { /* full or private mode */ }
   return URL.createObjectURL(blob);
 }
-// Save every chart for offline (a gig with no signal), and drop pages no song uses any more.
+// Save charts for offline (a gig with no signal): the deadline set's songs and every song you've started; others save the
+// first time you open them. Pages no song uses any more are dropped.
 async function keepCharts() {
   if (!lib || !('caches' in window)) return;
   try {
     const want = new Set(songs().flatMap((s) => (s.chart ? s.chart.pages : [])).map(chartKey));
     const cache = await caches.open(CHART_CACHE);
     for (const req of await cache.keys()) if (!want.has(req.url)) await cache.delete(req);
-    for (const s of songs()) for (const p of (s.chart ? s.chart.pages : [])) {
+    const d = deadlineSet();
+    for (const s of songs().filter((x) => (d && setOf(x) === d) || started(x))) for (const p of (s.chart ? s.chart.pages : [])) {
       if (!(await cache.match(chartKey(p)))) { const u = await chartPage(p); if (u) URL.revokeObjectURL(u); }
     }
   } catch (e) { /* try again next time */ }

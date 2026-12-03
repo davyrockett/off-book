@@ -14,11 +14,20 @@ if not os.path.exists(BIN) or os.path.getmtime(BIN) < os.path.getmtime(os.path.j
 path = sys.argv[1]
 outline = json.load(open(path))
 os.makedirs('charts', exist_ok=True)
-for spec in outline['songs']:
+# songs in outline.json, plus one file per song from its "include" (specs/*.json); each is written back where it came from
+specs = [(spec, None) for spec in outline['songs']]
+for pat in outline.get('include', []):
+    for f in sorted(glob.glob(pat)):
+        specs.append((json.load(open(f)), f))
+for spec, src in specs:
     pdf = spec.get('pdf')
-    if not pdf:
+    if not pdf or spec.get('skip'):
         continue
     pdf = os.path.expanduser(pdf)
+    sha = hashlib.sha1(open(pdf, 'rb').read()).hexdigest()[:12]
+    old = spec.get('chart') or {}
+    if old.get('src') == sha and all(os.path.exists(p) for p in old.get('pages', [])):
+        continue   # chart unchanged since last time
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([BIN, pdf, os.path.join(tmp, 'p')], check=True, capture_output=True)
         pages = sorted(glob.glob(os.path.join(tmp, 'p-*.png')), key=lambda p: int(p.rsplit('-', 1)[1][:-4]))
@@ -29,9 +38,12 @@ for spec in outline['songs']:
             if not os.path.exists(name):
                 open(name, 'wb').write(data)
             names.append(name)
-    for old in glob.glob(f"charts/{spec['id']}-*.png"):
-        if old not in names:
-            os.remove(old)
-    spec['chart'] = {'pages': names, 'file': os.path.basename(pdf)}
+    for old_page in glob.glob(f"charts/{spec['id']}-*.png"):
+        if old_page not in names:
+            os.remove(old_page)
+    spec['chart'] = {'pages': names, 'file': os.path.basename(pdf), 'src': sha}
+    if src:
+        json.dump(spec, open(src, 'w'), indent=1, ensure_ascii=False)
     print(spec['id'], len(names), 'pages')
 json.dump(outline, open(path, 'w'), indent=1, ensure_ascii=False)
+open(path, 'a').write('\n')

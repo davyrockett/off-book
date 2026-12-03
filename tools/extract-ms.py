@@ -38,10 +38,10 @@ def page_items(page):
     return items, strokes
 
 
-def rows_of(items):
+def rows_of(items, tol=2.5):
     rows = []
     for it in sorted(items, key=lambda i: -i['y']):
-        if rows and abs(rows[-1][0]['y'] - it['y']) < 2.5:
+        if rows and abs(rows[-1][0]['y'] - it['y']) < tol:
             rows[-1].append(it)
         else:
             rows.append([it])
@@ -59,7 +59,13 @@ def extract(path):
             if 'Italic' not in it['font'] and 'Bold' not in it['font']:
                 sizes[it['size']] = sizes.get(it['size'], 0) + len(it['t'])
         body = max(sizes, key=sizes.get)
-        rows = rows_of([i for i in items if i['size'] == body and 'Italic' not in i['font'] and 'Bold' not in i['font']])
+        # older MuseScore files set chord names a little bigger than the words
+        csz = {}
+        for it in items:
+            if CHORD.match(it['t']) and 'Italic' not in it['font'] and 'Bold' not in it['font']:
+                csz[it['size']] = csz.get(it['size'], 0) + 1
+        keep = {body} | ({max(csz, key=csz.get)} if csz else set())
+        rows = rows_of([i for i in items if i['size'] in keep and 'Italic' not in i['font'] and 'Bold' not in i['font']], max(2.5, body * 0.08))
         chords, row_n = None, 0
         for row in rows:
             texts = [i['t'] for i in row]
@@ -70,10 +76,20 @@ def extract(path):
             if chords is None:
                 continue   # title / composer lines before the first system
             row_n += 1
+            # hyphens typed as text ("trou - ble", "Im-") instead of drawn
+            joined = []
+            for it in row:
+                if it['t'].strip() in ('-', '–'):
+                    if joined: joined[-1]['hyt'] = True
+                    continue
+                if it['t'].endswith('-') and len(it['t']) > 1:
+                    it = dict(it, t=it['t'][:-1], hyt=True)
+                joined.append(it)
+            row = joined
             for k, it in enumerate(row):
                 t = re.sub(r'^\d\.\s*', '', it['t'])
                 nxt = row[k + 1] if k + 1 < len(row) else None
-                hy = bool(nxt) and any(it['x'] < (s[0] + s[1]) / 2 < nxt['x'] and abs(s[2] - it['y']) < 6 for s in strokes)
+                hy = bool(it.get('hyt')) or bool(nxt) and any(it['x'] < (s[0] + s[1]) / 2 < nxt['x'] and abs(s[2] - it['y']) < 6 for s in strokes)
                 sylls.append({'t': t, 'x': round(it['x'], 1), 'mid': (it['x'] + it['x2']) / 2, 'sys': systems, 'row': row_n, 'page': pn + 1, 'hy': hy, 'chords': []})
             # chords land on the row-1 and row-2 syllable nearest the note they sit over
             for c in chords:

@@ -188,7 +188,7 @@ def build(spec, data):
 
 # ---------- lead sheets (MuseScore charts, read by extract-ms.py) ----------
 WORDS = set(w.strip().lower() for w in open('/usr/share/dict/words')) if __import__('os').path.exists('/usr/share/dict/words') else set()
-NOCAP = {'Jude', 'I', "I'm", "I'll", "I've", "I'd"}
+NOCAP = {'Jude', 'I', "I'm", "I'll", "I've", "I'd", 'Lord', 'Lord,'}
 
 
 def bare(t):
@@ -302,11 +302,145 @@ def build_ms(spec, sylls):
     return song
 
 
+# ---------- chords-over-words song sheets (most Elder Care charts, read by extract-sheet.py) ----------
+KIND_OF = {'intro': 'intro', 'chorus': 'chorus', 'refrain': 'chorus', 'bridge': 'bridge', 'middle': 'bridge', 'outro': 'outro',
+           'ending': 'outro', 'coda': 'outro', 'tag': 'outro', 'solo': 'solo', 'instrumental': 'solo', 'interlude': 'solo', 'break': 'solo'}
+
+
+def sheet_sections(data):
+    """Default sections: one per block. Blocks whose words repeat are the chorus; the rest are verses."""
+    blocks = data['blocks']
+    texts = [' '.join(l['t'] for l in b['lines']).lower() for b in blocks]
+    out, verse = [], 0
+    for n, b in enumerate(blocks):
+        head = (b.get('head') or '').strip()
+        word = head.split()[0].lower() if head else ''
+        if not b['lines']:
+            out.append({'label': head.title() or ('Intro' if n == 0 else 'Instrumental'), 'kind': KIND_OF.get(word, 'intro' if n == 0 else 'solo'), 'blocks': [n]})
+            continue
+        if word in KIND_OF:
+            out.append({'label': head.title(), 'kind': KIND_OF[word], 'blocks': [n]})
+        elif texts.count(texts[n]) > 1 or word == 'chorus':
+            out.append({'label': 'Chorus', 'kind': 'chorus', 'blocks': [n]})
+        else:
+            verse += 1
+            out.append({'label': f'Verse {verse}', 'kind': 'verse', 'blocks': [n]})
+    return out
+
+
+def build_sheet(spec, data):
+    blocks = data['blocks']
+    fixes = spec.get('fix', {})
+    secs, by_label = [], {}
+    for s in spec.get('sections') or sheet_sections(data):
+        lines, instr = [], []
+        for ref in s.get('take') or [[b] for b in s.get('blocks', [])]:
+            b = blocks[ref[0]]
+            lo = ref[1] if len(ref) > 1 else 0
+            hi = ref[2] if len(ref) > 2 else len(b['lines']) - 1
+            if not s.get('noInstr'):
+                instr += [c for row in b['instr'] for c in row] if lo == 0 else []
+            for l in b['lines'][lo:hi + 1]:
+                # "N ow", "` N eath": a capital N the sheet printed apart from its word
+                ws, ch0 = l['t'].replace('` ', "'").split(), [dict(c) for c in l['ch']]
+                k = 0
+                while k < len(ws) - 1:
+                    if ws[k] in ('N', "'N") and ws[k + 1][:1].islower():
+                        ws[k:k + 2] = [ws[k] + ws[k + 1]]
+                        for c in ch0:
+                            if c['i'] > k: c['i'] -= 1
+                    k += 1
+                if spec.get('sentenceCase'):   # sheets typed In Title Case
+                    ws = [w if j == 0 or w.strip('(",').startswith(('I', "I'")) and w.strip('(",')[:2] in ('I', "I'", 'I,', 'I.') else w.lower() for j, w in enumerate(ws)]
+                l = {'t': ' '.join(ws), 'ch': ch0}
+                t = l['t']
+                for a, z in fixes.items():
+                    t = t.replace(a, z)
+                t = fix(t)
+                n = len(t.split())
+                ch = [dict(c, i=min(c['i'], n - 1)) for c in l['ch']]
+                if spec.get('splitCaps') or s.get('splitCaps'):
+                    # two sung lines printed on one row ("Hey, where did we go, Days when the rains came?")
+                    ws, start = t.split(), 0
+                    for k in range(1, len(ws) + 1):
+                        if k == len(ws) or (ws[k - 1][-1:] in ',;' and ws[k][:1].isupper() and ws[k].strip(',') not in NOCAP):
+                            lines.append({'t': ' '.join(ws[start:k]), 'ch': [dict(c, i=c['i'] - start) for c in ch if start <= c['i'] < k]})
+                            start = k
+                    continue
+                lines.append({'t': t, 'ch': ch})
+        for k in sorted(s.get('mergeUp', []), reverse=True):   # a line the chart wrapped onto the next row
+            if 0 < k < len(lines):
+                n = len(lines[k - 1]['t'].split())
+                lines[k - 1] = {'t': lines[k - 1]['t'] + ' ' + lines[k]['t'], 'ch': lines[k - 1]['ch'] + [dict(c, i=c['i'] + n) for c in lines[k]['ch']]}
+                del lines[k]
+        src = by_label.get(s.get('chordsFrom', ''))
+        if not src and lines and not instr and not any(l['ch'] for l in lines) and not s.get('noChords'):
+            # a later verse printed without chords: same chords as the first section of its kind
+            src = next((x for x in by_label.values() if x['kind'] == s.get('kind', 'verse') and x.get('lines')), None)
+        if src and not any(l['ch'] for l in lines) and not any(l['ch'] for l in src.get('lines', [])):
+            instr = [c['c'] for c in src['chords']]
+        if src and not any(l['ch'] for l in lines):
+            for j, l in enumerate(lines):
+                if j < len(src.get('lines', [])):
+                    n = len(l['t'].split())
+                    l['ch'] = [dict(c, i=min(c['i'], n - 1)) for c in src['lines'][j]['ch']]
+        for ed in s.get('chordEdits', []):
+            l = lines[ed['line']]
+            if 'replace' in ed:
+                for c in l['ch']:
+                    if c['c'] == ed['replace'] and ('at' not in ed or c['i'] == ed['at']):
+                        c['c'] = ed['c']
+            elif ed.get('remove'):
+                l['ch'] = [c for c in l['ch'] if not (c['c'] == ed['c'] and ('at' not in ed or c['i'] == ed['at']))]
+            else:
+                l['ch'].append({'i': ed['at'], 'c': ed['c']}); l['ch'].sort(key=lambda c: c['i'])
+        prog, last = [], None
+        for c in instr:
+            if c != last:
+                prog.append({'c': c, 'cue': ''}); last = c
+        for l in lines:
+            ws = l['t'].split()
+            keep = []
+            for c in l['ch']:
+                if c['c'] != last:
+                    prog.append({'c': c['c'], 'cue': ws[c['i']].strip(',.!?;:()"') if ws else ''})
+                    last = c['c']
+                keep.append(c)
+            l['ch'] = keep
+        sec = {'label': s['label'], 'kind': s.get('kind', 'verse'), 'pic': s.get('pic', ''), 'keys': s.get('keys', ''),
+               'lines': lines, 'chords': prog}
+        if s.get('note'):
+            sec['note'] = s['note']
+        add_story(sec, s, spec['title'])
+        if not lines:
+            sec.pop('lines')
+            if not sec.get('note'):
+                sec['note'] = 'band'
+        secs.append(sec)
+        by_label[s['label']] = sec
+    for n, s in enumerate(secs):
+        s['id'] = re.sub(r'[^a-z0-9]+', '-', s['label'].lower()).strip('-') + '-' + str(n)
+    song = {k: spec[k] for k in ('id', 'title', 'num', 'role', 'key', 'tempo') if k in spec}
+    song['sections'] = secs
+    return song
+
+
 OUTLINE = json.load(open(sys.argv[1]))
+import glob as _glob
+SPECS = list(OUTLINE['songs'])
+for pat in OUTLINE.get('include', []):   # more songs, one file each (specs/*.json), in title order
+    SPECS += sorted((json.load(open(f)) for f in _glob.glob(pat)), key=lambda x: re.sub(r'^(the|a) ', '', x['title'].lower()))
+# Hey Jude (in outline.json) sorts in with its set
+SPECS = [x for x in SPECS if x.get('set') == SPECS[0].get('set')] + sorted(
+    [x for x in SPECS if x.get('set') != SPECS[0].get('set')], key=lambda x: (x.get('set', ''), re.sub(r'^(the|a) ', '', x['title'].lower())))
+ONLY = [a for a in sys.argv[3:] if not a.startswith('-')]
 songs = []
-for spec in OUTLINE['songs']:
+for spec in SPECS:
+    if spec.get('skip'):
+        continue
     data = json.load(open(spec['data']))
-    song = build_ms(spec, data) if spec.get('format') == 'musescore' else build(spec, data)
+    fmt = spec.get('format')
+    song = build_ms(spec, data) if fmt == 'musescore' else build_sheet(spec, data) if fmt == 'sheet' else build(spec, data)
     for k in ('set', 'artist', 'listen', 'chart'):
         if spec.get(k):
             song[k] = spec[k]
@@ -316,6 +450,8 @@ if OUTLINE.get('sets'):
     out['sets'] = OUTLINE['sets']
 json.dump(out, open(sys.argv[2], 'w'), indent=1, ensure_ascii=False)
 for s in songs:
+    if ONLY and s['id'] not in ONLY:
+        continue
     print('==', s.get('num', ''), s['title'])
     for sec in s['sections']:
         ls = sec.get('lines', [])

@@ -82,6 +82,18 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
     `chordEdits` (David's pencil marks: `replace`, add, or `moveTo`).
   - `tools/build.py outline.json songs.json` (run in off-book-data) builds both kinds. Extract output lives in
     off-book-data/extract/ (private: it has the words).
+  - Chords-over-words sheets (most Elder Care charts, iPad-printed text PDFs or scans): `tools/extract-sheet.py`
+    (text PDFs: letter x from the font's widths via pypdf; scans: Apple text recognition through `tools/.bin/read-words
+    --ocr`, built from `tools/read-words.swift`). One spec file per song in off-book-data/`specs/` (pulled in by
+    `outline.json` `include`), `"format": "sheet"`: sections take `blocks` or `take: [[block, from, to]]`, plus `pics`,
+    `story`, `chordsFrom`, `chordEdits`, `mergeUp`, `noChords`, `note`; song-level `fix`, `splitCaps`, `sentenceCase`.
+    Repeats are sections with no lines (shown as pills).
+  - Not done yet (2026-12-03): Elder Care charts that are printed music (MuseScore lead sheets needing take ranges,
+    notation scans like Imagine/Misty/Moon River, lyric-less arrangements). Imagine has David's red handwritten chords.
+- **Never show lyrics in the conversation** (David's sessions got flagged, 2026-12-03): don't print extract/build
+  output with whole lines (`build.py outline.json songs.json none` prints nothing), look only at first words or
+  syllable numbers, don't recall lyrics from memory, and write stories as short summaries in your own words, never
+  quoting or closely paraphrasing lines.
 - **Story + pictures** (David, 2026-12-02: "I think I might need more images and storytelling"): an outline section can
   have `pics` (one emoji per line) and `story` (a sentence or two in plain words that links the pictures). Shown on
   the story map (picture strip), the **Story** screen (story, then a picture + first word per line, tap for the line),
@@ -93,7 +105,9 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   `tools/charts.py outline.json` (in off-book-data) renders each song's `pdf` to page PNGs in off-book-data/charts/
   (colour, so pencil marks show), named with a hash, and records them as the song's `chart`. The app fetches them
   with the key and keeps them in the `ob-charts` cache (not `offbook-…`, which the service worker clears) for offline.
-- **Sets:** `songs.json` has `sets` (One Man, Two Guvnors with its deadline; Elder Care). The set with a deadline drives
+- **Sets:** `songs.json` has `sets` (One Man, Two Guvnors with its deadline; Elder Care; Holidays). A big set (no
+  deadline, more than 8 songs) lists only the songs David has started, with a count, "All N songs" and a search box;
+  charts are prefetched for offline only for the deadline set and started songs. The set with a deadline drives
   the pace and Today's new sections; other sets' songs get new sections from the song page ("Learn …") until the
   deadline set is all started. Songs show grouped by set.
 - **What it drills:** for each sung section a "words" item and a "start" item (How does Verse 2 start?, shown after

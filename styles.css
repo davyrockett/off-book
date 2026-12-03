@@ -271,3 +271,10 @@ a { color: var(--accent); }
   .pill { width: calc(50% - 5px); min-height: 90px; }
   .gm-bottom .btn { min-height: 64px; font-size: 17px; }
 }
+
+/* Big sets (Elder Care): started songs first, "All N songs" with a search box */
+.set-count { font-weight: 500; letter-spacing: 0.4px; text-transform: none; margin-left: 6px; }
+.set-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 4px; }
+.set-search { flex: 1 1 180px; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--line, rgba(127,127,127,.35)); background: var(--card, transparent); color: inherit; }
+.btn.small { min-height: 36px; padding: 6px 12px; font-size: 14px; border-radius: 10px; }
