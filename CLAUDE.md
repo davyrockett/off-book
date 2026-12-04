@@ -111,8 +111,8 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   progress (pending edits merged on top of GitHub's copy). A line's marked pictures replace its `pic` **everywhere**
   (story map, Story, Picture help, guitar mode); the builder's picture stays as `pic0`. Frosty's key words came from David's highlighted chart.
   The OM2G songs got **guessed** key words (David chose "you guess, I fix", 2026-12-04): off-book-data
-  `tools/key-guess.py <set or song ids>` picks each line's stand-out word + a picture from `tools/emoji-words.json`
-  (falls back to the line's own picture), repeats copy the first line, never touches lines already marked, prints counts only. Mock-ups live in gitignored `private/mockups/`.
+  `tools/key-guess.py <set or song ids>` picks each line's stand-out word and keeps the line's own picture (so
+  other screens don't change; `tools/emoji-words.json` only for lines with none), repeats copy the first line, never touches lines already marked, prints counts only. Mock-ups live in gitignored `private/mockups/`.
 - **Chart** (David: "for every song, I should be able to look at the full chart that you're pulling from"):
   `tools/charts.py outline.json` (in off-book-data) renders each song's `pdf` to page PNGs in off-book-data/charts/
   (colour, so pencil marks show), named with a hash, and records them as the song's `chart`. The app fetches them
