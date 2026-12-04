@@ -101,6 +101,16 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   enough words to tell verses apart ("Hey Jude don't be…"). Hey Jude first; David then said "Do the rest of OM2G this
   way" (2026-12-03), so every OM2G section has them too (typed verses included; the other singers' lines get 🎶).
   Repeated lines share a picture (🍀 "Oh my luck", 🏞️ "rolling on", 🚂 "Brighton line") so the changing lines stand out.
+- **Comic** (David, 2026-12-04, after trying story/fading/comic/memory-palace mock-ups on Frosty; he dropped the
+  memory palace): song page → Comic. Small square panels, one per line that has **key words** (the words David marks as
+  the ones he forgets, like on his highlighted chart), with that line's pictures and the key words in red; lines with
+  no key words fold into the panel before (their first words in its corner). Sections pack side by side. Words: All /
+  Hide key words / No words; Per line / Per section. **✎ Edit**: every line gets its own panel; tap one to tap-select
+  its key words and add/remove emoji for each (or one picture for the whole line; empty = folds in).
+  Stored in PRIVATE off-book-data `marks.json` (`songs → "sectionId/lineIndex" → keys: [{w, p}]`), synced like
+  progress (pending edits merged on top of GitHub's copy). A line's marked pictures replace its `pic` **everywhere**
+  (story map, Story, Picture help, guitar mode); the builder's picture stays as `pic0`. Frosty is the first song
+  with key words (from David's highlighted chart). Mock-ups live in gitignored `private/mockups/`.
 - **Chart** (David: "for every song, I should be able to look at the full chart that you're pulling from"):
   `tools/charts.py outline.json` (in off-book-data) renders each song's `pdf` to page PNGs in off-book-data/charts/
   (colour, so pencil marks show), named with a hash, and records them as the song's `chart`. The app fetches them
