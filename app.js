@@ -645,11 +645,10 @@ function renderComic() {
       const a = g[0].n, b = g[g.length - 1].n;
       const rest = g.slice(1).filter((x) => !lineKeys(x.l).length);
       body += `<div class="c-panel${pics.length ? '' : ' flow'}${bySec ? ' wide' : ''}${edit ? ' edit' : ''}" style="--sky:${COMIC_SKY[si % COMIC_SKY.length]}"${edit ? ` role="button" tabindex="0" data-edit="${g[0].si}/${g[0].li}"` : ''}>
+        <span class="c-top">${none ? '<span></span>' : `<span class="c-bal">${esc(firstWord(g[0].l))}</span>`}<span class="c-num">${edit ? '✎ ' : ''}${a === b ? a : `${a}–${b}`}</span></span>
         <span class="c-pics${n >= 3 ? ' lots' : n === 2 ? ' many' : ''}">${pics.length ? esc(pics.join(' ')) : '↪'}</span>
-        ${none ? '' : `${caps.length ? `<span class="c-caps">${caps.map((c) => `<span class="c-cap">${cs.words === 'all' ? esc(c) : '?'}</span>`).join('')}</span>` : ''}
-          <span class="c-bal">${esc(firstWord(g[0].l))}</span>
-          ${rest.length && !bySec ? `<span class="c-more">↪ ${rest.map((x) => esc(firstWord(x.l))).join(' · ')}</span>` : ''}`}
-        <span class="c-num">${a === b ? a : `${a}–${b}`}</span>${edit ? '<span class="c-pen">✎</span>' : ''}
+        ${none || !caps.length ? '' : `<span class="c-caps">${caps.map((c) => `<span class="c-cap">${cs.words === 'all' ? esc(c) : '?'}</span>`).join('')}</span>`}
+        ${!none && rest.length && !bySec ? `<span class="c-more">↪ ${rest.map((x) => esc(firstWord(x.l))).join(' · ')}</span>` : ''}
       </div>`;
     });
     body += '</div></div>';
