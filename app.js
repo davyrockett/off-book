@@ -145,6 +145,7 @@ function drawSync() {
 /* ---------- David's own marks: key words + pictures per line (PRIVATE marks.json in off-book-data) ---------- */
 // marks.json = { updated, songs: { songId: { "sectionId/lineIndex": { keys: [{ w: "key words", p: "🌽" }] } } } }
 // keys: [] = no key words, so in the comic the line folds into the panel before it. w: "" = a picture for the whole line.
+// up: true = the line keeps its own key words and picture but shares the comic panel before it (IOU: the first 3 lines of each verse).
 // A line's marked pictures become its picture everywhere (story map, Story, Picture help, guitar mode).
 let marks = store.get('marks', { updated: 0, songs: {} });
 let marksTimer = 0;
@@ -156,6 +157,7 @@ function applyMarks() {
       if (!('pic0' in l)) l.pic0 = l.pic || '';
       const mk = m[lineKey(sec, li)];
       l.keys = mk ? mk.keys : null;
+      l.up = Boolean(mk && mk.up);
       l.pic = (mk ? mk.keys.map((k) => k.p).filter(Boolean).join('') : '') || l.pic0;
     }));
   }
@@ -636,7 +638,7 @@ function renderComic() {
     }
     let groups = [];
     if (bySec) groups = [ls];
-    else ls.forEach((x) => { if (edit || lineKeys(x.l).length || !groups.length) groups.push([x]); else groups[groups.length - 1].push(x); });
+    else ls.forEach((x) => { if (edit || (lineKeys(x.l).length && !x.l.up) || !groups.length) groups.push([x]); else groups[groups.length - 1].push(x); });
     body += `<div class="c-row">${none ? '<div class="c-tag blank"></div>' : `<div class="c-tag">${esc(sec.label)}</div>`}<div class="c-panels">`;
     groups.forEach((g) => {
       const ks = g.flatMap((x) => lineKeys(x.l));
@@ -753,7 +755,7 @@ function openLineEditor(song, si, li) {
     $('ed-reset').onclick = () => { setMark(song, sec, li, null); sheet.hidden = true; renderComic(); };
     $('ed-save').onclick = () => {
       const keys = phs.length ? slots.map((s) => ({ w: s.w, p: s.p })) : (whole ? [{ w: '', p: whole }] : []);
-      setMark(song, sec, li, { keys });
+      setMark(song, sec, li, { keys, ...(l.up ? { up: true } : {}) });
       sheet.hidden = true;
       renderComic();
     };

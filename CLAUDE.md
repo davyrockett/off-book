@@ -104,7 +104,8 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
 - **Comic** (David, 2026-12-04, after trying story/fading/comic/memory-palace mock-ups on Frosty; he dropped the
   memory palace): song page → Comic. Small square panels, one per line that has **key words** (the words David marks as
   the ones he forgets, like on his highlighted chart), with that line's pictures and the key words in red; lines with
-  no key words fold into the panel before (their first words in its corner). Sections pack side by side. Words: All /
+  no key words fold into the panel before (their first words in its corner). A mark with `up: true` keeps its key words and picture but shares the panel before
+  (David, 2026-12-22: IOU's first 3 lines of each verse are one panel with all 3 words). Sections pack side by side. Words: All /
   Hide key words / No words; Per line / Per section. **✎ Edit**: every line gets its own panel; tap one to tap-select
   its key words and add/remove emoji for each (or one picture for the whole line; empty = folds in).
   Stored in PRIVATE off-book-data `marks.json` (`songs → "sectionId/lineIndex" → keys: [{w, p}]`), synced like
