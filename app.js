@@ -146,6 +146,7 @@ function drawSync() {
 // marks.json = { updated, songs: { songId: { "sectionId/lineIndex": { keys: [{ w: "key words", p: "🌽" }] } } } }
 // keys: [] = no key words, so in the comic the line folds into the panel before it. w: "" = a picture for the whole line.
 // up: true = the line keeps its own key words and picture but shares the comic panel before it (IOU: the first 3 lines of each verse).
+// hide: true = left out of the memory views (comic, Story, story map, practice); the full words, chart and guitar mode keep it.
 // A line's marked pictures become its picture everywhere (story map, Story, Picture help, guitar mode).
 let marks = store.get('marks', { updated: 0, songs: {} });
 let marksTimer = 0;
@@ -158,6 +159,7 @@ function applyMarks() {
       const mk = m[lineKey(sec, li)];
       l.keys = mk ? mk.keys : null;
       l.up = Boolean(mk && mk.up);
+      l.hide = Boolean(mk && mk.hide);
       l.pic = (mk ? mk.keys.map((k) => k.p).filter(Boolean).join('') : '') || l.pic0;
     }));
   }
@@ -478,7 +480,7 @@ function renderToday() {
 }
 const pct = (x) => `${Math.round(x * 100)}%`;
 const songPic = (song) => (song.sections.find((x) => x.pic) || {}).pic || '♪';
-const linePics = (sec) => (sec.lines || []).filter((l) => !l.others).map((l) => l.pic).filter(Boolean);
+const linePics = (sec) => (sec.lines || []).filter((l) => !l.others && !l.hide).map((l) => l.pic).filter(Boolean);
 const hasStory = (song) => song.sections.some((x) => x.story || linePics(x).length);
 const altKind = (sec) => (sec.kind === 'chorus' || sec.kind === 'bridge' ? 'chorus' : '');
 
@@ -573,7 +575,7 @@ function renderStory() {
   const open = state.storyOpen || (state.storyOpen = new Set());
   const firsts = store.get('story-firsts', true);
   const all = [];
-  song.sections.forEach((sec, si) => { if (sung(sec)) sec.lines.forEach((l, li) => { if (!l.others) all.push(`${si}-${li}`); }); });
+  song.sections.forEach((sec, si) => { if (sung(sec)) sec.lines.forEach((l, li) => { if (!l.others && !l.hide) all.push(`${si}-${li}`); }); });
   const allOpen = all.length && all.every((k) => open.has(k));
   app.innerHTML = `
     <div class="song-head">
@@ -592,7 +594,7 @@ function renderStory() {
             <div class="story-head"><span class="lab">${esc(sec.label)}</span>${sec.keys ? `<span class="cap">${esc(sec.keys)}</span>` : ''}</div>
             ${sec.story ? `<p class="story-text">${esc(sec.story)}</p>` : ''}
             <div class="slines">${sec.lines.map((l, li) => {
-              if (l.others) return '';
+              if (l.others || l.hide) return '';
               const k = `${si}-${li}`, w = l.t.split(' ');
               return `<button type="button" class="sline${open.has(k) ? ' open' : ''}" data-k="${k}" aria-expanded="${open.has(k)}">
                 <span class="sp">${esc(l.pic || sec.pic || '•')}</span>
@@ -631,7 +633,7 @@ function renderComic() {
   const all = comicLines(song);
   let body = '';
   song.sections.forEach((sec, si) => {
-    const ls = all.filter((x) => x.si === si);
+    const ls = all.filter((x) => x.si === si && (edit || !x.l.hide));
     if (!ls.length) {
       if (!none) body += `<div class="c-row"><div class="c-gap">${esc(sec.label)}${sec.note ? ` · ${esc(sec.note)}` : ''}</div></div>`;
       return;
@@ -646,7 +648,7 @@ function renderComic() {
       const n = graphemes(pics.join('')).length;
       const a = g[0].n, b = g[g.length - 1].n;
       const rest = g.slice(1).filter((x) => !lineKeys(x.l).length);
-      body += `<div class="c-panel${pics.length ? '' : ' flow'}${bySec ? ' wide' : ''}${edit ? ' edit' : ''}" style="--sky:${COMIC_SKY[si % COMIC_SKY.length]}"${edit ? ` role="button" tabindex="0" data-edit="${g[0].si}/${g[0].li}"` : ''}>
+      body += `<div class="c-panel${pics.length ? '' : ' flow'}${bySec ? ' wide' : ''}${edit ? ' edit' : ''}${edit && g[0].l.hide ? ' off' : ''}" style="--sky:${COMIC_SKY[si % COMIC_SKY.length]}"${edit ? ` role="button" tabindex="0" data-edit="${g[0].si}/${g[0].li}"` : ''}>
         <span class="c-top">${none ? '<span></span>' : `<span class="c-bal">${esc(firstWord(g[0].l))}</span>`}<span class="c-num">${edit ? '✎ ' : ''}${a === b ? a : `${a}–${b}`}</span></span>
         <span class="c-pics${n >= 3 ? ' lots' : n === 2 ? ' many' : ''}">${pics.length ? esc(pics.join(' ')) : '↪'}</span>
         ${none || !caps.length ? '' : `<span class="c-caps">${caps.map((c) => `<span class="c-cap">${cs.words === 'all' ? esc(c) : '?'}</span>`).join('')}</span>`}
@@ -755,7 +757,7 @@ function openLineEditor(song, si, li) {
     $('ed-reset').onclick = () => { setMark(song, sec, li, null); sheet.hidden = true; renderComic(); };
     $('ed-save').onclick = () => {
       const keys = phs.length ? slots.map((s) => ({ w: s.w, p: s.p })) : (whole ? [{ w: '', p: whole }] : []);
-      setMark(song, sec, li, { keys, ...(l.up ? { up: true } : {}) });
+      setMark(song, sec, li, { keys, ...(l.up ? { up: true } : {}), ...(l.hide ? { hide: true } : {}) });
       sheet.hidden = true;
       renderComic();
     };
@@ -910,7 +912,7 @@ function wordsBody(s, card) {
   const it = card.it, sec = it.sec;
   const isStart = it.type === 'start';
   const level = s.revealed ? 0 : s.level;
-  const lines = isStart ? sec.lines.filter((l) => !l.others).slice(0, s.revealed ? 2 : 1) : sec.lines;
+  const lines = isStart ? sec.lines.filter((l) => !l.others && !l.hide).slice(0, s.revealed ? 2 : 1) : sec.lines.filter((l) => !l.hide);
   const ask = card.learn && it.type === 'words' && !s.revealed && s.level === 0
     ? `Learn <em>${esc(sec.label)}</em>`
     : isStart ? `How does <em>${esc(sec.label)}</em> start?` : `Sing <em>${esc(sec.label)}</em>`;

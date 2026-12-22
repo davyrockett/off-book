@@ -293,6 +293,7 @@ a { color: var(--accent); }
 .c-panel.wide { width: auto; flex: 1 1 auto; }
 .c-panel.flow { background: #ECE6DA; }
 .c-panel.edit { cursor: pointer; }
+.c-panel.off { opacity: .4; }
 .c-panel.edit:hover, .c-panel.edit:focus-visible { outline: 3px solid var(--accent-fill); outline-offset: 1px; }
 .c-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; min-height: 18px; }
 .c-bal { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; border: 2px solid #111; border-radius: 10px; padding: 0 7px; font-weight: 700; font-size: 11px; line-height: 16px; text-transform: uppercase; color: #111; }
