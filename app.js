@@ -352,7 +352,8 @@ function defaultLevel(card) {
 
 /* ---------- app state + views ---------- */
 const state = { view: 'today', mode: store.get('mode', 'normal'), songId: null, secIdx: 0, session: null, gm: null, openSets: new Set(), songQuery: {} };
-const mapShow = store.get('map-show', { pics: true, starts: true, chords: false });
+// only = pictures and nothing else (chords if they're on); lines = every line written out, which takes the place of starts and key words
+const mapShow = { pics: true, starts: true, chords: false, lines: false, only: false, ...store.get('map-show', {}) };
 const app = $('app');
 function songById(id) { return songs().find((s) => s.id === id); }
 
@@ -543,20 +544,29 @@ function renderSong() {
   const rows = mapRows(song);
   const hidden = state.hideMap;
   state.home = 'song';
+  const { only, lines } = mapShow, showPics = mapShow.pics || only;
   const secCard = (sec) => {
     const idx = song.sections.indexOf(sec);
+    const chs = mapShow.chords && (sec.chords || []).length ? `<span class="chs">${esc(sec.chords.map((c) => c.c).join(' '))}</span>` : '';
     if (!sung(sec)) {
-      return `<div class="pill${sec.mine || /^you/i.test(sec.note || '') ? ' mine' : ''}"><b>${esc(sec.label)}</b><span>${esc(sec.note || '')}</span>${mapShow.chords && sec.chords.length ? `<span class="chs">${esc(sec.chords.map((c) => c.c).join(' '))}</span>` : ''}</div>`;
+      const mine = sec.mine || /^you/i.test(sec.note || '') ? ' mine' : '';
+      return only ? `<div class="pill${mine}" role="img" aria-label="${esc(sec.label)}"><b class="pic">♪</b>${chs}</div>`
+        : `<div class="pill${mine}"><b>${esc(sec.label)}</b><span>${esc(sec.note || '')}</span>${chs}</div>`;
     }
     const pics = linePics(sec);
+    const strip = pics.length ? pics.join(' ') : sec.pic || '';
+    if (only) return `<button type="button" class="sec ${altKind(sec)}" data-sec="${idx}" aria-label="${esc(sec.label)}"><span class="strip">${esc(strip || '♪')}</span>${chs}</button>`;
+    const rows = lines ? sec.lines.map((l, li) => ({ l, li, si: idx })).filter((x) => !x.l.others && !x.l.hide) : [];
     return `<button type="button" class="sec ${altKind(sec)}" data-sec="${idx}">
-      <span class="lab"><span>${esc(sec.label)}</span>${mapShow.pics && sec.pic && !pics.length ? `<span class="pic">${esc(sec.pic)}</span>` : ''}</span>
-      ${mapShow.pics && pics.length ? `<span class="strip">${esc(pics.join(' '))}</span>` : ''}
+      <span class="lab"><span>${esc(sec.label)}</span>${showPics && sec.pic && !pics.length ? `<span class="pic">${esc(sec.pic)}</span>` : ''}</span>
+      ${lines ? `<span class="m-lines">${rows.map((x) => `<span class="m-line">${showPics && pics.length ? `<span class="m-pic">${esc(x.l.pic || '')}</span>` : ''}<span>${fullLine(song, x, mapShow.chords)}</span></span>`).join('')}</span>` : `
+      ${showPics && pics.length ? `<span class="strip">${esc(strip)}</span>` : ''}
       ${mapShow.starts ? `<span class="start">${esc(startWords(sec, song))}</span>` : ''}
       <span class="keys">${esc(sec.keys || '')}</span>
-      ${mapShow.chords ? `<span class="chs">${esc(sec.chords.map((c) => c.c).join(' '))}</span>` : ''}
+      ${chs}`}
     </button>`;
   };
+  const show = (key, label, ok = true) => `<button type="button" class="chip${mapShow[key] && ok ? ' on' : ''}" data-show="${key}" aria-pressed="${Boolean(mapShow[key] && ok)}"${ok ? '' : ' disabled'}>${label}</button>`;
   app.innerHTML = `
     <div class="song-head">
       <button type="button" class="btn icon" id="back" aria-label="Back to Today" title="Back">${ICON.back}</button>
@@ -564,14 +574,14 @@ function renderSong() {
         <p class="facts">${song.artist ? `${esc(song.artist)} · ` : ''}Key of ${esc(song.key)} · ${song.tempo ? `${esc(song.tempo)} · ` : ''}you: ${esc(song.role.charAt(0).toLowerCase() + song.role.slice(1))}</p></div>
     </div>
     <div class="chips" role="group" aria-label="Show on the map">
-      <button type="button" class="chip${mapShow.pics ? ' on' : ''}" data-show="pics" aria-pressed="${mapShow.pics}">Pictures</button>
-      <button type="button" class="chip${mapShow.starts ? ' on' : ''}" data-show="starts" aria-pressed="${mapShow.starts}">Starts</button>
-      <button type="button" class="chip${mapShow.chords ? ' on' : ''}" data-show="chords" aria-pressed="${mapShow.chords}">Chords</button>
+      ${show('pics', 'Pictures', !only)}${show('starts', 'Starts', !only && !lines)}${show('chords', 'Chords')}${show('lines', 'Whole lines')}${show('only', 'Pictures only')}
+    </div>
+    <div class="chips" role="group" aria-label="Open">
       ${hasStory(song) ? `<button type="button" class="chip" id="story">${ICON.book} Story</button>` : ''}
       <button type="button" class="chip" id="comic">${ICON.comic} Comic</button>
       ${songLinks(song)}
     </div>
-    <div class="map${hidden ? ' hidden' : ''}">
+    <div class="map${hidden ? ' hidden' : ''}${only ? ' only' : ''}${lines ? ' lines' : ''}">
       ${rows.map((row) => `<div class="map-row">${row.map((sec, i) => `${i ? `<span class="arrow">${ICON.arrow}</span>` : ''}${secCard(sec)}`).join('')}</div>`).join('')}
     </div>
     <div class="hide-tip">
@@ -582,7 +592,10 @@ function renderSong() {
       </div>
     </div>`;
   $('back').onclick = () => go('today');
-  app.querySelectorAll('[data-show]').forEach((b) => { b.onclick = () => { mapShow[b.dataset.show] = !mapShow[b.dataset.show]; store.set('map-show', mapShow); renderSong(); }; });
+  app.querySelectorAll('[data-show]').forEach((b) => { b.onclick = () => { const k = b.dataset.show; mapShow[k] = !mapShow[k];
+    if (mapShow[k] && k === 'lines') mapShow.only = false;
+    if (mapShow[k] && k === 'only') mapShow.lines = false;
+    store.set('map-show', mapShow); renderSong(); }; });
   app.querySelectorAll('[data-sec]').forEach((b) => { b.onclick = () => go('section', { secIdx: Number(b.dataset.sec), level: 0 }); });
   $('hide').onclick = () => { state.hideMap = !state.hideMap; renderSong(); };
   wireSongButtons(song);

@@ -142,6 +142,8 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   three bars (starts, words, chords). New sections per day = what's left ÷ (days to deadline − 7), at least 1.
 - **Story map** per song: rows per verse "chapter", each section a card with picture, first words, key words, chords
   toggle; solos as dashed pills (his harmonica solo in amber). "Hide the words" + "Quiz me on this song".
+  **Whole lines** writes every line out beside its picture (key words in amber, chords over the words when Chords is on) and
+  **Pictures only** hides every word, section names too (David, 2026-12-24); turning one on turns the other off.
   Tap a card for the whole section with chords over the words. "Listen" opens Apple Music search (cast album is on
   Apple Music; a web app can't play it directly).
 - **Guitar mode** (David: "I WILL sometimes have my guitar"): one line at a time, huge, that line's chords on top
