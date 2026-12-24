@@ -108,7 +108,8 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   (David, 2026-12-22: IOU's first 3 lines of each verse are one panel with all 3 words). A mark with `hide: true` leaves the line out of the memory views: comic, Story, map
   pictures, practice cards (David, 2026-12-22: Colombina River shows only lines 1 and 5 of each verse, the ones that
   change). The full-words page, chart and guitar mode still have every line; ✎ Edit shows hidden lines faded. Sections pack side by side. Words: All /
-  Hide key words / No words; Per line / Per section. **✎ Edit**: every line gets its own panel; tap one to tap-select
+  Hide key words / No words; Per line / Per section. **Tap a panel** for its whole line(s), key words in red, popped up
+  over that panel only (David, 2026-12-24); one at a time, nothing else moves, tap again or elsewhere to close. **✎ Edit**: every line gets its own panel; tap one to tap-select
   its key words and add/remove emoji for each (or one picture for the whole line; empty = folds in).
   Stored in PRIVATE off-book-data `marks.json` (`songs → "sectionId/lineIndex" → keys: [{w, p}]`), synced like
   progress (pending edits merged on top of GitHub's copy). A line's marked pictures replace its `pic` **everywhere**

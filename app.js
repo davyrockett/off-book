@@ -625,12 +625,47 @@ function comicLines(song) {
   song.sections.forEach((sec, si) => (sec.lines || []).forEach((l, li) => { if (!l.others) out.push({ sec, si, li, l, n: out.length + 1 }); }));
   return out;
 }
+// The entire line, with its key words marked in red; key words that can't be found in the line go underneath.
+function fullLine(l) {
+  const words = l.t.split(/\s+/).filter(Boolean), on = new Set(), lost = [];
+  for (const k of lineKeys(l)) {
+    if (!k.w) continue;
+    const run = findRun(words, k.w);
+    if (run) { for (let i = run[0]; i <= run[1]; i++) on.add(i); } else lost.push(k.w);
+  }
+  let html = '';
+  words.forEach((w, i) => {
+    html += (i ? ' ' : '') + (on.has(i) && !on.has(i - 1) ? '<b class="c-key">' : '') + esc(w) + (on.has(i) && !on.has(i + 1) ? '</b>' : '');
+  });
+  return `<span class="c-line">${html}</span>${lost.map((w) => `<span class="c-cap">${esc(w)}</span>`).join('')}`;
+}
+// Tap a panel: its whole line (or lines) pops up over it, one panel at a time, without moving anything else.
+function closePeek() {
+  document.querySelectorAll('.c-pop').forEach((p) => { p.parentElement.setAttribute('aria-expanded', 'false'); p.remove(); });
+}
+function peekPanel(panel, group) {
+  const was = panel.querySelector('.c-pop');
+  closePeek();
+  if (was) return;
+  const pop = document.createElement('span');
+  pop.className = 'c-pop';
+  pop.innerHTML = group.map((x) => fullLine(x.l)).join('');
+  const pics = panel.querySelector('.c-pics');
+  pop.style.top = `${pics.offsetTop + pics.offsetHeight}px`;
+  panel.appendChild(pop);
+  panel.setAttribute('aria-expanded', 'true');
+  const over = pop.getBoundingClientRect().right - panel.closest('.comic').getBoundingClientRect().right + 4;
+  if (over > 0) pop.style.left = `${pop.offsetLeft - over}px`;
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.c-panel')) closePeek(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePeek(); });
 function renderComic() {
   const song = songById(state.songId);
   if (!song) return go('today');
   const cs = store.get('comic', { words: 'all', group: 'line' });
   const edit = Boolean(state.comicEdit), none = cs.words === 'none', bySec = cs.group === 'section' && !edit;
   const all = comicLines(song);
+  const peeks = [];
   let body = '';
   song.sections.forEach((sec, si) => {
     const ls = all.filter((x) => x.si === si && (edit || !x.l.hide));
@@ -648,7 +683,7 @@ function renderComic() {
       const n = graphemes(pics.join('')).length;
       const a = g[0].n, b = g[g.length - 1].n;
       const rest = g.slice(1).filter((x) => !lineKeys(x.l).length);
-      body += `<div class="c-panel${pics.length ? '' : ' flow'}${bySec ? ' wide' : ''}${edit ? ' edit' : ''}${edit && g[0].l.hide ? ' off' : ''}" style="--sky:${COMIC_SKY[si % COMIC_SKY.length]}"${edit ? ` role="button" tabindex="0" data-edit="${g[0].si}/${g[0].li}"` : ''}>
+      body += `<div class="c-panel${pics.length ? '' : ' flow'}${bySec ? ' wide' : ''}${edit ? ' edit' : ''}${edit && g[0].l.hide ? ' off' : ''}" style="--sky:${COMIC_SKY[si % COMIC_SKY.length]}"${edit ? ` role="button" tabindex="0" data-edit="${g[0].si}/${g[0].li}"` : ` role="button" tabindex="0" aria-expanded="false" data-peek="${peeks.push(g) - 1}"`}>
         <span class="c-top">${none ? '<span></span>' : `<span class="c-bal">${esc(firstWord(g[0].l))}</span>`}<span class="c-num">${edit ? '✎ ' : ''}${a === b ? a : `${a}–${b}`}</span></span>
         <span class="c-pics${n >= 3 ? ' lots' : n === 2 ? ' many' : ''}">${pics.length ? esc(pics.join(' ')) : '↪'}</span>
         ${none || !caps.length ? '' : `<span class="c-caps">${caps.map((c) => `<span class="c-cap">${cs.words === 'all' ? esc(c) : '?'}</span>`).join('')}</span>`}
@@ -666,12 +701,18 @@ function renderComic() {
     </div>
     ${edit ? '<p class="cap">Tap any panel to choose its key words and change its pictures. Each line gets its own panel while you edit.</p>' : `
     <div class="chips" role="group" aria-label="Words">${chip('data-cw', 'all', cs.words, 'All words')}${chip('data-cw', 'keys', cs.words, 'Hide key words')}${chip('data-cw', 'none', cs.words, 'No words')}</div>
-    <div class="chips" role="group" aria-label="Panels">${chip('data-cg', 'line', cs.group, 'Per line')}${chip('data-cg', 'section', cs.group, 'Per section')}</div>`}
+    <div class="chips" role="group" aria-label="Panels">${chip('data-cg', 'line', cs.group, 'Per line')}${chip('data-cg', 'section', cs.group, 'Per section')}</div>
+    <p class="cap">Tap a panel to see the whole line.</p>`}
     <div class="comic${bySec ? ' bysec' : ''}${none ? ' nowords' : ''}">${body}</div>`;
   $('back').onclick = () => { state.comicEdit = false; go('song'); };
   $('c-edit').onclick = () => { state.comicEdit = !edit; renderComic(); };
   app.querySelectorAll('[data-cw]').forEach((b) => { b.onclick = () => { store.set('comic', { ...cs, words: b.dataset.cw }); renderComic(); }; });
   app.querySelectorAll('[data-cg]').forEach((b) => { b.onclick = () => { store.set('comic', { ...cs, group: b.dataset.cg }); renderComic(); }; });
+  app.querySelectorAll('[data-peek]').forEach((p) => {
+    const peek = () => peekPanel(p, peeks[Number(p.dataset.peek)]);
+    p.onclick = peek;
+    p.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); peek(); } };
+  });
   app.querySelectorAll('[data-edit]').forEach((p) => {
     const open = () => { const [si, li] = p.dataset.edit.split('/').map(Number); openLineEditor(song, si, li); };
     p.onclick = open;
