@@ -369,10 +369,18 @@ function render() {
   return renderToday();
 }
 function go(view, extra = {}) {
+  if (state.view === 'comic') state.comicY = window.scrollY;
   Object.assign(state, { view }, extra);
   if (view !== 'guitar') releaseWake();
   render();
   window.scrollTo(0, 0);
+}
+
+// The chart, a section, guitar mode and practice go back to the page they were opened from: the song page or the comic.
+function goHome(extra) {
+  const comic = state.home === 'comic', y = state.comicY || 0;
+  go(comic ? 'comic' : 'song', extra);
+  if (comic) window.scrollTo(0, y);
 }
 
 const ICON = {
@@ -402,6 +410,7 @@ function renderWelcome() {
 
 /* ----- Today ----- */
 function renderToday() {
+  state.home = 'song';
   const show = deadlineSet() || lib.show, left = daysBetween(today(), show.deadline);
   const cards = buildSession(state.mode);
   state.preview = cards;
@@ -509,12 +518,31 @@ function startWords(sec, song) {
   while (n < Math.min(7, w.length) && rivals.some((o) => o.length >= n && plain(o, n) === plain(w, n))) n++;
   return `“${w.slice(0, n).join(' ')}${w.length > n ? '…' : ''}”`;
 }
+// The same buttons on the song page and in the comic: Chart, Listen, Guitar mode, Quiz, Learn the next section.
+const freshIn = (song) => itemsFor(song).find((it) => it.type === 'words' && !isSeen(it));
+function songLinks(song) {
+  return `${song.chart ? `<button type="button" class="chip" id="chart">${ICON.sheet} Chart</button>` : ''}
+      <a class="chip" href="https://music.apple.com/us/search?term=${encodeURIComponent(song.listen || `${setOf(song).title} ${song.title}`)}" target="_blank" rel="noopener">${ICON.music} Listen</a>`;
+}
+function songButtons(song) {
+  const fresh = freshIn(song);
+  return `<button type="button" class="btn" id="song-gm">${ICON.guitar} Guitar mode</button>
+        <button type="button" class="btn${fresh ? '' : ' primary'}" id="quiz">Quiz me on this song</button>
+        ${fresh ? `<button type="button" class="btn primary" id="learn">Learn ${esc(fresh.sec.label)}</button>` : ''}`;
+}
+function wireSongButtons(song) {
+  const fresh = freshIn(song);
+  $('song-gm').onclick = () => startGuitar(song);
+  $('quiz').onclick = () => startSession(itemsFor(song).filter((it) => it.type === 'start').map((it) => ({ it })), song.title);
+  if ($('learn')) $('learn').onclick = () => startSession(itemsFor(song).filter((it) => it.sec === fresh.sec && !isSeen(it)).map((it) => ({ it, learn: true })), `${song.title}: ${fresh.sec.label}`);
+  if ($('chart')) $('chart').onclick = () => go('chart');
+}
 function renderSong() {
   const song = songById(state.songId);
   if (!song) return go('today');
   const rows = mapRows(song);
   const hidden = state.hideMap;
-  const fresh = itemsFor(song).find((it) => it.type === 'words' && !isSeen(it));
+  state.home = 'song';
   const secCard = (sec) => {
     const idx = song.sections.indexOf(sec);
     if (!sung(sec)) {
@@ -541,8 +569,7 @@ function renderSong() {
       <button type="button" class="chip${mapShow.chords ? ' on' : ''}" data-show="chords" aria-pressed="${mapShow.chords}">Chords</button>
       ${hasStory(song) ? `<button type="button" class="chip" id="story">${ICON.book} Story</button>` : ''}
       <button type="button" class="chip" id="comic">${ICON.comic} Comic</button>
-      ${song.chart ? `<button type="button" class="chip" id="chart">${ICON.sheet} Chart</button>` : ''}
-      <a class="chip" href="https://music.apple.com/us/search?term=${encodeURIComponent(song.listen || `${setOf(song).title} ${song.title}`)}" target="_blank" rel="noopener">${ICON.music} Listen</a>
+      ${songLinks(song)}
     </div>
     <div class="map${hidden ? ' hidden' : ''}">
       ${rows.map((row) => `<div class="map-row">${row.map((sec, i) => `${i ? `<span class="arrow">${ICON.arrow}</span>` : ''}${secCard(sec)}`).join('')}</div>`).join('')}
@@ -551,21 +578,16 @@ function renderSong() {
       <span class="cap">Look at the page for a minute, then test yourself: what comes next, and how does it start?</span>
       <div class="btns">
         <button type="button" class="btn" id="hide">${hidden ? 'Show the words' : 'Hide the words'}</button>
-        <button type="button" class="btn" id="song-gm">${ICON.guitar} Guitar mode</button>
-        <button type="button" class="btn${fresh ? '' : ' primary'}" id="quiz">Quiz me on this song</button>
-        ${fresh ? `<button type="button" class="btn primary" id="learn">Learn ${esc(fresh.sec.label)}</button>` : ''}
+        ${songButtons(song)}
       </div>
     </div>`;
   $('back').onclick = () => go('today');
   app.querySelectorAll('[data-show]').forEach((b) => { b.onclick = () => { mapShow[b.dataset.show] = !mapShow[b.dataset.show]; store.set('map-show', mapShow); renderSong(); }; });
   app.querySelectorAll('[data-sec]').forEach((b) => { b.onclick = () => go('section', { secIdx: Number(b.dataset.sec), level: 0 }); });
   $('hide').onclick = () => { state.hideMap = !state.hideMap; renderSong(); };
-  $('song-gm').onclick = () => startGuitar(song);
-  $('quiz').onclick = () => startSession(itemsFor(song).filter((it) => it.type === 'start').map((it) => ({ it })), song.title);
-  if ($('learn')) $('learn').onclick = () => startSession(itemsFor(song).filter((it) => it.sec === fresh.sec && !isSeen(it)).map((it) => ({ it, learn: true })), `${song.title}: ${fresh.sec.label}`);
+  wireSongButtons(song);
   if ($('story')) $('story').onclick = () => go('story', { storyOpen: new Set() });
   $('comic').onclick = () => go('comic', { comicEdit: false });
-  if ($('chart')) $('chart').onclick = () => go('chart');
 }
 
 /* ----- The story: each part told in a sentence, then one picture per line ----- */
@@ -625,31 +647,42 @@ function comicLines(song) {
   song.sections.forEach((sec, si) => (sec.lines || []).forEach((l, li) => { if (!l.others) out.push({ sec, si, li, l, n: out.length + 1 }); }));
   return out;
 }
-// The entire line, with its key words marked in red; key words that can't be found in the line go underneath.
-function fullLine(l) {
-  const words = l.t.split(/\s+/).filter(Boolean), on = new Set(), lost = [];
+// The entire line, with its key words marked in red (ones that can't be found in the line go underneath), its chords over
+// the words, and optionally faded (level 1 = gaps, 2 = first letters).
+function fullLine(song, x, chords, level = 0) {
+  const l = x.l, words = l.t.split(/\s+/).filter(Boolean), on = new Set(), lost = [];
   for (const k of lineKeys(l)) {
     if (!k.w) continue;
     const run = findRun(words, k.w);
     if (run) { for (let i = run[0]; i <= run[1]; i++) on.add(i); } else lost.push(k.w);
   }
+  const shown = level ? fadeLine(words.join(' '), level).split(' ') : words;
+  const red = (i) => (on.has(i) ? `<b class="c-key">${esc(shown[i])}</b>` : esc(shown[i]));
   let html = '';
-  words.forEach((w, i) => {
-    html += (i ? ' ' : '') + (on.has(i) && !on.has(i - 1) ? '<b class="c-key">' : '') + esc(w) + (on.has(i) && !on.has(i + 1) ? '</b>' : '');
-  });
-  return `<span class="c-line">${html}</span>${lost.map((w) => `<span class="c-cap">${esc(w)}</span>`).join('')}`;
+  if (chords) {
+    const at = {};
+    lineChords(song, x.si, x.li).forEach((c) => { const i = c.carry ? 0 : Math.min(c.i, words.length); (at[i] = at[i] || []).push(c.carry ? `(${c.c})` : c.c); });
+    html = words.concat(at[words.length] ? [''] : []).map((w, i) => `<span class="cw"><span class="cc">${esc((at[i] || []).join(' '))}</span><span>${i < words.length ? red(i) : '&nbsp;'}</span></span>`).join(' ');
+  } else html = words.map((w, i) => red(i)).join(' ');
+  return `<span class="c-line${chords ? ' chorded' : ''}${level === 2 ? ' letters' : ''}">${html}</span>${level ? '' : lost.map((w) => `<span class="c-cap">${esc(w)}</span>`).join('')}`;
+}
+// A panel's chords in a row (several lines: the chord carried over from the line before isn't repeated).
+function panelChords(song, group) {
+  const out = [];
+  group.forEach((x) => lineChords(song, x.si, x.li).forEach((c) => { if (!c.carry || !out.length || out[out.length - 1].c !== c.c) out.push(c); }));
+  return out.map((c) => (c.carry ? `<i>(${esc(c.c)})</i>` : `<b>${esc(c.c)}</b>`)).join('');
 }
 // Tap a panel: its whole line (or lines) pops up over it, one panel at a time, without moving anything else.
 function closePeek() {
   document.querySelectorAll('.c-pop').forEach((p) => { p.parentElement.setAttribute('aria-expanded', 'false'); p.remove(); });
 }
-function peekPanel(panel, group) {
+function peekPanel(panel, song, group, chords) {
   const was = panel.querySelector('.c-pop');
   closePeek();
   if (was) return;
   const pop = document.createElement('span');
   pop.className = 'c-pop';
-  pop.innerHTML = group.map((x) => fullLine(x.l)).join('');
+  pop.innerHTML = group.map((x) => fullLine(song, x, chords)).join('');
   const pics = panel.querySelector('.c-pics');
   pop.style.top = `${pics.offsetTop + pics.offsetHeight}px`;
   panel.appendChild(pop);
@@ -659,40 +692,55 @@ function peekPanel(panel, group) {
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('.c-panel')) closePeek(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePeek(); });
+// How the words show, most help first. Full lines, gaps and first letters write every line out in the panels.
+const COMIC_WORDS = [['full', 'Full lines'], ['gaps', 'Gaps'], ['letters', 'A b c'], ['all', 'Key words'], ['keys', 'Hide key words'], ['none', 'No words']];
+const COMIC_LEVEL = { full: 0, gaps: 1, letters: 2 };
+const COMIC_DEFAULTS = { words: 'all', group: 'line', pics: true, firsts: true, chords: false, story: false };
 function renderComic() {
   const song = songById(state.songId);
   if (!song) return go('today');
-  const cs = store.get('comic', { words: 'all', group: 'line' });
-  const edit = Boolean(state.comicEdit), none = cs.words === 'none', bySec = cs.group === 'section' && !edit;
+  state.home = 'comic';
+  const saved = { ...COMIC_DEFAULTS, ...store.get('comic', {}) };
+  const edit = Boolean(state.comicEdit);
+  const cs = edit ? COMIC_DEFAULTS : saved;   // while editing, every panel shows its pictures and key words
+  const none = cs.words === 'none', bySec = cs.group === 'section', lines = cs.words in COMIC_LEVEL;
+  const firsts = cs.firsts && !none && !lines;
+  const hasChords = song.sections.some((x) => (x.chords || []).length), hasStories = song.sections.some((x) => sung(x) && x.story);
   const all = comicLines(song);
   const peeks = [];
   let body = '';
   song.sections.forEach((sec, si) => {
     const ls = all.filter((x) => x.si === si && (edit || !x.l.hide));
     if (!ls.length) {
-      if (!none) body += `<div class="c-row"><div class="c-gap">${esc(sec.label)}${sec.note ? ` · ${esc(sec.note)}` : ''}</div></div>`;
+      if (!none || cs.chords) body += `<div class="c-row"><div class="c-gap">${esc(sec.label)}${sec.note ? ` · ${esc(sec.note)}` : ''}${cs.chords && (sec.chords || []).length ? `<span class="c-chs">${sec.chords.map((c) => `<b>${esc(c.c)}</b>`).join('')}</span>` : ''}</div></div>`;
       return;
     }
     let groups = [];
     if (bySec) groups = [ls];
     else ls.forEach((x) => { if (edit || (lineKeys(x.l).length && !x.l.up) || !groups.length) groups.push([x]); else groups[groups.length - 1].push(x); });
-    body += `<div class="c-row">${none ? '<div class="c-tag blank"></div>' : `<div class="c-tag">${esc(sec.label)}</div>`}<div class="c-panels">`;
+    const tag = none ? '<div class="c-tag blank"></div>' : edit ? `<div class="c-tag">${esc(sec.label)}</div>`
+      : `<button type="button" class="c-tag" data-sec="${si}" title="Open ${esc(sec.label)}">${esc(sec.label)}</button>`;
+    body += `<div class="c-row${cs.story && sec.story ? ' told' : ''}">${tag}<div class="c-body">${cs.story && sec.story ? `<p class="c-story">${esc(sec.story)}</p>` : ''}<div class="c-panels">`;
     groups.forEach((g) => {
       const ks = g.flatMap((x) => lineKeys(x.l));
       const pics = ks.map((k) => k.p).filter(Boolean), caps = ks.map((k) => k.w).filter(Boolean);
       const n = graphemes(pics.join('')).length;
       const a = g[0].n, b = g[g.length - 1].n;
       const rest = g.slice(1).filter((x) => !lineKeys(x.l).length);
-      body += `<div class="c-panel${pics.length ? '' : ' flow'}${bySec ? ' wide' : ''}${edit ? ' edit' : ''}${edit && g[0].l.hide ? ' off' : ''}" style="--sky:${COMIC_SKY[si % COMIC_SKY.length]}"${edit ? ` role="button" tabindex="0" data-edit="${g[0].si}/${g[0].li}"` : ` role="button" tabindex="0" aria-expanded="false" data-peek="${peeks.push(g) - 1}"`}>
-        <span class="c-top">${none ? '<span></span>' : `<span class="c-bal">${esc(firstWord(g[0].l))}</span>`}<span class="c-num">${edit ? '✎ ' : ''}${a === b ? a : `${a}–${b}`}</span></span>
-        <span class="c-pics${n >= 3 ? ' lots' : n === 2 ? ' many' : ''}">${pics.length ? esc(pics.join(' ')) : '↪'}</span>
-        ${none || !caps.length ? '' : `<span class="c-caps">${caps.map((c) => `<span class="c-cap">${cs.words === 'all' ? esc(c) : '?'}</span>`).join('')}</span>`}
-        ${!none && rest.length && !bySec ? `<span class="c-more">↪ ${rest.map((x) => esc(firstWord(x.l))).join(' · ')}</span>` : ''}
+      const act = edit ? ` role="button" tabindex="0" data-edit="${g[0].si}/${g[0].li}"` : cs.words === 'full' ? '' : ` role="button" tabindex="0" aria-expanded="false" data-peek="${peeks.push(g) - 1}"`;
+      body += `<div class="c-panel${pics.length ? '' : ' flow'}${bySec ? ' wide' : ''}${edit ? ' edit' : ''}${edit && g[0].l.hide ? ' off' : ''}" style="--sky:${COMIC_SKY[si % COMIC_SKY.length]}"${act}>
+        <span class="c-top">${firsts ? `<span class="c-bal">${esc(firstWord(g[0].l))}</span>` : '<span></span>'}<span class="c-num">${edit ? '✎ ' : ''}${a === b ? a : `${a}–${b}`}</span></span>
+        <span class="c-pics${n >= 3 ? ' lots' : n === 2 ? ' many' : ''}">${!cs.pics ? '' : pics.length ? esc(pics.join(' ')) : '↪'}</span>
+        ${cs.chords && !lines ? `<span class="c-chs">${panelChords(song, g)}</span>` : ''}
+        ${lines ? `<span class="c-lines">${g.map((x) => fullLine(song, x, cs.chords, COMIC_LEVEL[cs.words])).join('')}</span>` : ''}
+        ${none || lines || !caps.length ? '' : `<span class="c-caps">${caps.map((c) => `<span class="c-cap">${cs.words === 'all' ? esc(c) : '?'}</span>`).join('')}</span>`}
+        ${firsts && rest.length && !bySec ? `<span class="c-more">↪ ${rest.map((x) => esc(firstWord(x.l))).join(' · ')}</span>` : ''}
       </div>`;
     });
-    body += '</div></div>';
+    body += '</div></div></div>';
   });
-  const chip = (attr, v, cur, label) => `<button type="button" class="chip${v === cur ? ' on' : ''}" ${attr}="${v}" aria-pressed="${v === cur}">${label}</button>`;
+  const pick = (key, v, label) => `<button type="button" class="chip${cs[key] === v ? ' on' : ''}" data-pick="${key}" data-v="${v}" aria-pressed="${cs[key] === v}">${label}</button>`;
+  const flip = (key, label, ok = true) => `<button type="button" class="chip${cs[key] && ok ? ' on' : ''}" data-flip="${key}" aria-pressed="${Boolean(cs[key] && ok)}"${ok ? '' : ' disabled'}>${label}</button>`;
   app.innerHTML = `
     <div class="song-head">
       <button type="button" class="btn icon" id="back" aria-label="Back to the story map" title="Back">${ICON.back}</button>
@@ -700,16 +748,23 @@ function renderComic() {
       <button type="button" class="btn${edit ? ' on' : ''}" id="c-edit">${edit ? 'Done' : '✎ Edit'}</button>
     </div>
     ${edit ? '<p class="cap">Tap any panel to choose its key words and change its pictures. Each line gets its own panel while you edit.</p>' : `
-    <div class="chips" role="group" aria-label="Words">${chip('data-cw', 'all', cs.words, 'All words')}${chip('data-cw', 'keys', cs.words, 'Hide key words')}${chip('data-cw', 'none', cs.words, 'No words')}</div>
-    <div class="chips" role="group" aria-label="Panels">${chip('data-cg', 'line', cs.group, 'Per line')}${chip('data-cg', 'section', cs.group, 'Per section')}</div>
-    <p class="cap">Tap a panel to see the whole line.</p>`}
-    <div class="comic${bySec ? ' bysec' : ''}${none ? ' nowords' : ''}">${body}</div>`;
+    <div class="c-tools">
+      <div class="chips" role="group" aria-label="Words">${COMIC_WORDS.map(([v, label]) => pick('words', v, label)).join('')}</div>
+      <div class="chips" role="group" aria-label="Show in the comic">${flip('chords', 'Chords', hasChords)}${flip('pics', 'Pictures')}${flip('firsts', 'First words', !none && !lines)}${flip('story', 'Story', hasStories)}</div>
+      <div class="chips" role="group" aria-label="Panels">${pick('group', 'line', 'Per line')}${pick('group', 'section', 'Per section')}</div>
+    </div>
+    <p class="cap">${cs.words === 'full' ? 'Tap a red section name to practise it.' : none ? 'Tap a panel for its whole line.' : 'Tap a panel for its whole line, or a red section name to practise it.'}</p>`}
+    <div class="comic${bySec ? ' bysec' : ''}${none ? ' nowords' : ''}${lines ? ' full' : ''}">${body}</div>
+    ${edit ? '' : `<div class="hide-tip"><div class="chips">${songLinks(song)}</div><div class="btns">${songButtons(song)}</div></div>`}`;
   $('back').onclick = () => { state.comicEdit = false; go('song'); };
   $('c-edit').onclick = () => { state.comicEdit = !edit; renderComic(); };
-  app.querySelectorAll('[data-cw]').forEach((b) => { b.onclick = () => { store.set('comic', { ...cs, words: b.dataset.cw }); renderComic(); }; });
-  app.querySelectorAll('[data-cg]').forEach((b) => { b.onclick = () => { store.set('comic', { ...cs, group: b.dataset.cg }); renderComic(); }; });
+  if (!edit) wireSongButtons(song);
+  const keep = (change) => { store.set('comic', { ...saved, ...change }); renderComic(); };
+  app.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => keep({ [b.dataset.pick]: b.dataset.v }); });
+  app.querySelectorAll('[data-flip]').forEach((b) => { b.onclick = () => keep({ [b.dataset.flip]: !cs[b.dataset.flip] }); });
+  app.querySelectorAll('[data-sec]').forEach((b) => { b.onclick = () => go('section', { secIdx: Number(b.dataset.sec), level: 0 }); });
   app.querySelectorAll('[data-peek]').forEach((p) => {
-    const peek = () => peekPanel(p, peeks[Number(p.dataset.peek)]);
+    const peek = () => peekPanel(p, song, peeks[Number(p.dataset.peek)], cs.chords);
     p.onclick = peek;
     p.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); peek(); } };
   });
@@ -843,12 +898,12 @@ function renderChart() {
   const pages = song.chart.pages;
   app.innerHTML = `
     <div class="song-head">
-      <button type="button" class="btn icon" id="back" aria-label="Back to the story map" title="Back">${ICON.back}</button>
+      <button type="button" class="btn icon" id="back" aria-label="Back" title="Back">${ICON.back}</button>
       <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">The chart</h1>
         <p class="facts">${esc(song.chart.file || '')} · ${pages.length} page${pages.length === 1 ? '' : 's'} · pinch to zoom</p></div>
     </div>
     <div class="chart-pages">${pages.map((p, i) => `<figure class="chart-page" id="cp-${i}"><div class="cap">Page ${i + 1}: loading…</div></figure>`).join('')}</div>`;
-  $('back').onclick = () => go('song');
+  $('back').onclick = () => goHome();
   const token = (state.chartToken = {});
   pages.forEach(async (p, i) => {
     const url = await chartPage(p);
@@ -875,7 +930,7 @@ function renderSection() {
   const level = state.level || 0;
   app.innerHTML = `
     <div class="song-head">
-      <button type="button" class="btn icon" id="back" aria-label="Back to the story map" title="Back">${ICON.back}</button>
+      <button type="button" class="btn icon" id="back" aria-label="Back" title="Back">${ICON.back}</button>
       <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">${esc(sec.label)} ${sec.pic ? esc(sec.pic) : ''}</h1>
       ${sec.note ? `<p class="facts">${esc(sec.note)}</p>` : ''}</div>
     </div>
@@ -888,7 +943,7 @@ function renderSection() {
       <button type="button" class="btn" id="next" ${pos < sung_.length - 1 ? '' : 'disabled'}>${pos < sung_.length - 1 ? esc(sung_[pos + 1][0].label) : 'End'} ${ICON.next}</button>
       <button type="button" class="btn primary" id="prac">Practise ${esc(sec.label)}</button>
     </div>`;
-  $('back').onclick = () => go('song');
+  $('back').onclick = () => goHome();
   app.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => { const l = Number(b.dataset.l); if (l === 4) state.noChords = !state.noChords; else state.level = l; renderSection(); }; });
   $('prev').onclick = () => go('section', { secIdx: sung_[pos - 1][1] });
   $('next').onclick = () => go('section', { secIdx: sung_[pos + 1][1] });
@@ -946,7 +1001,7 @@ function renderPractice() {
     ${it.type === 'chords' ? '' : `<div>${prevHTML}</div>`}
     ${body}
   </div>`;
-  $('quit').onclick = () => { state.session = null; go(s.from === 'song' || s.from === 'section' ? 'song' : 'today'); };
+  $('quit').onclick = () => { state.session = null; if (['song', 'section', 'comic'].includes(s.from)) goHome(); else go('today'); };
   wirePractice(s, card);
 }
 function wordsBody(s, card) {
@@ -1066,9 +1121,14 @@ function carried(song, step) {
   }
   return '';
 }
+// A line's chords in order; the one still ringing from before comes first when the line doesn't start on a new chord.
+function lineChords(song, si, li) {
+  const list = song.sections[si].lines[li].ch || [], carry = carried(song, { si, li });
+  return (carry && !(list[0] && list[0].c === carry) && !list.some((c) => c.i === 0) ? [{ c: carry, carry: true }] : []).concat(list);
+}
 function renderGuitar() {
   const g = state.gm, song = g.song, step = g.steps[g.i];
-  if (!step) { releaseWake(); return go('song', { songId: song.id }); }
+  if (!step) { releaseWake(); return goHome({ songId: song.id }); }
   const sec = song.sections[step.si];
   const lvl = g.peek ? 0 : g.level;
   const letters = lvl === 2 ? ' letters' : '';
@@ -1085,10 +1145,8 @@ function renderGuitar() {
     const sungLines = sec.lines.filter((l) => !l.others);
     const k = sungLines.indexOf(line);
     const prev = k > 0 ? sungLines[k - 1] : null, next = sungLines[k + 1] || null;
-    const carry = carried(song, step);
-    const ch = (line.ch || []).map((c) => c.c);
-    const strip = (carry && ch[0] !== carry && !(line.ch || []).some((c) => c.i === 0) ? [carry] : []).concat(ch);
-    chordsHTML = (strip.length ? strip : [carry || '—']).map((c, i) => `<div class="${i === 0 ? 'now' : ''}">${esc(c)}</div>`).join('');
+    const strip = lineChords(song, step.si, step.li).map((c) => c.c);
+    chordsHTML = (strip.length ? strip : ['—']).map((c, i) => `<div class="${i === 0 ? 'now' : ''}">${esc(c)}</div>`).join('');
     const word = (l) => (lvl === 4 ? (l.pic ? '' : fadeLine(l.t, 3)) : fadeLine(l.t, lvl));
     const pic = (l, cls) => (l.pic ? `<span class="${cls}">${esc(l.pic)}</span> ` : '');
     middle = `${prev ? `<div class="gm-prev${letters}">${esc(fadeLine(prev.t, Math.max(2, lvl === 4 ? 3 : lvl)))}</div>` : `<div class="gm-prev">${sec.pic ? esc(sec.pic) + ' ' : ''}${esc(sec.label)}</div>`}
@@ -1113,7 +1171,7 @@ function renderGuitar() {
     </div>
     <div class="gm-hint"><span>Tap the right side of the words for the next line, the left side to go back. A Bluetooth page-turner pedal works too.</span><span>${wakeLock ? 'Screen stays on' : ''}</span></div>
   </div>`;
-  $('gm-done').onclick = () => { releaseWake(); go('song', { songId: song.id }); };
+  $('gm-done').onclick = () => { releaseWake(); goHome({ songId: song.id }); };
   $('gm-level').onclick = () => { g.level = (g.level + 1) % 5; store.set('gm-level', g.level); renderGuitar(); };
   $('gm-back').onclick = () => gmMove(-1);
   $('gm-next').onclick = () => gmMove(1);

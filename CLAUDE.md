@@ -107,9 +107,15 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   no key words fold into the panel before (their first words in its corner). A mark with `up: true` keeps its key words and picture but shares the panel before
   (David, 2026-12-22: IOU's first 3 lines of each verse are one panel with all 3 words). A mark with `hide: true` leaves the line out of the memory views: comic, Story, map
   pictures, practice cards (David, 2026-12-22: Colombina River shows only lines 1 and 5 of each verse, the ones that
-  change). The full-words page, chart and guitar mode still have every line; ✎ Edit shows hidden lines faded. Sections pack side by side. Words: All /
-  Hide key words / No words; Per line / Per section. **Tap a panel** for its whole line(s), key words in red, popped up
-  over that panel only (David, 2026-12-24); one at a time, nothing else moves, tap again or elsewhere to close. **✎ Edit**: every line gets its own panel; tap one to tap-select
+  change). The full-words page, chart and guitar mode still have every line; ✎ Edit shows hidden lines faded. Sections pack side by side. **Everything
+  the other views do** (David, 2026-12-24: "do everything in comic view that can be done in other views"). Words, most help
+  first: Full lines / Gaps / A b c / Key words / Hide key words / No words. Show: Chords (a row per panel; over the words
+  wherever a line is written out; a chord carried over from the line before is in brackets) / Pictures / First words /
+  Story. Per line / Per section. **Tap a panel** for its whole line(s), key words in red, popped up over that panel only;
+  one at a time, nothing else moves, tap again or elsewhere to close. Tap a red section name for the section page.
+  Chart, Listen, Guitar mode, Quiz and Learn sit at the bottom (`songLinks` / `songButtons`, shared with the song page);
+  whatever is opened from the comic goes back to the comic (`goHome`). A new song-page feature belongs here too.
+  **✎ Edit**: every line gets its own panel; tap one to tap-select
   its key words and add/remove emoji for each (or one picture for the whole line; empty = folds in).
   Stored in PRIVATE off-book-data `marks.json` (`songs → "sectionId/lineIndex" → keys: [{w, p}]`), synced like
   progress (pending edits merged on top of GitHub's copy). A line's marked pictures replace its `pic` **everywhere**
