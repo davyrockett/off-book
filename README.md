@@ -20,6 +20,8 @@ Live: https://www.davyrockett.com/off-book/
 - **Guitar mode** (iPad on a stand): one line at a time, big, with its chords. Tap the right side of the words (or
   press a Bluetooth page-turner pedal) for the next line, the left side to go back. **Peek** shows the full line.
   The screen stays on.
+- **✎ Edit** (song page, Story, a section's page, practice cards, Guitar mode and the comic): tap a line or picture, then
+  take emoji off or add your own. The new picture shows everywhere. **Original picture** brings the first one back.
 - **Accent** (OM2G songs only): wherever whole lines are written out, the words to change for the 1963 London accent are
   purple, with how to say each one underneath. The purple **Accent** switch turns it on or off everywhere at once.
   **Accent guide** has the whole song, a **Word list** by sound, and the choice of **Light London** or **Cockney**

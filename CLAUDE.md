@@ -135,6 +135,11 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   words aren't showing. Accented words and spellings are **purple** (`--say`), David's "different color"; a key word that
   also changes is purple with an amber/red underline. A new OM2G song needs its missing words added. Spellings are Claude's, not
   checked by the show's director or dialect coach.
+- **Editing pictures in every view** (David, 2026-12-28): `editButton` / `wireEdit` / `data-edit="section/line"` put the same
+  line editor on the song page, Story, section page and practice cards (`state.picEdit`, off again when the view changes);
+  guitar mode's Edit opens the current line. The section's own picture is `data-edit="n/sec"`, saved in `marks.json` as
+  `"sectionId/sec": {p}`. Two extra fields on a line's mark: `nopic` (its picture was taken off; otherwise an empty one
+  falls back to the builder's) and `pic` (a new picture for a line the comic folds away, so it stays folded).
 - **Chart** (David: "for every song, I should be able to look at the full chart that you're pulling from"):
   `tools/charts.py outline.json` (in off-book-data) renders each song's `pdf` to page PNGs in off-book-data/charts/
   (colour, so pencil marks show), named with a hash, and records them as the song's `chart`. The app fetches them

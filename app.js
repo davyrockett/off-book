@@ -154,13 +154,20 @@ const lineKey = (sec, li) => `${sec.id}/${li}`;
 function applyMarks() {
   for (const song of songs()) {
     const m = marks.songs[song.id] || {};
+    song.sections.forEach((sec) => {
+      if (!('pic0' in sec)) sec.pic0 = sec.pic || '';
+      const sm = m[lineKey(sec, 'sec')];   // the section's own picture
+      sec.pic = sm ? sm.p : sec.pic0;
+    });
     song.sections.forEach((sec) => (sec.lines || []).forEach((l, li) => {
       if (!('pic0' in l)) l.pic0 = l.pic || '';
       const mk = m[lineKey(sec, li)];
       l.keys = mk ? mk.keys : null;
       l.up = Boolean(mk && mk.up);
       l.hide = Boolean(mk && mk.hide);
-      l.pic = (mk ? mk.keys.map((k) => k.p).filter(Boolean).join('') : '') || l.pic0;
+      // mk.pic = a picture for the other views on a line that folds away in the comic; mk.nopic = its picture was taken off
+      l.nopic = Boolean(mk && mk.nopic);
+      l.pic = l.nopic ? '' : (mk ? mk.keys.map((k) => k.p).filter(Boolean).join('') || mk.pic : '') || l.pic0;
     }));
   }
 }
@@ -372,6 +379,7 @@ function render() {
 }
 function go(view, extra = {}) {
   if (state.view === 'comic') state.comicY = window.scrollY;
+  if (view !== state.view) state.picEdit = false;
   Object.assign(state, { view }, extra);
   if (view !== 'guitar') releaseWake();
   render();
@@ -548,7 +556,8 @@ function renderSong() {
   const rows = mapRows(song);
   const hidden = state.hideMap;
   state.home = 'song';
-  const { only, lines } = mapShow, showPics = mapShow.pics || only;
+  const edit = Boolean(state.picEdit);
+  const { only, lines } = mapShow, showPics = mapShow.pics || only || edit;
   const secCard = (sec) => {
     const idx = song.sections.indexOf(sec);
     const chs = mapShow.chords && (sec.chords || []).length ? `<span class="chs">${esc(sec.chords.map((c) => c.c).join(' '))}</span>` : '';
@@ -559,6 +568,12 @@ function renderSong() {
     }
     const pics = linePics(sec);
     const strip = pics.length ? pics.join(' ') : sec.pic || '';
+    if (edit) {
+      const ls = sec.lines.map((l, li) => ({ l, li, si: idx })).filter((x) => !x.l.others && !x.l.hide);
+      return `<div class="sec editing ${altKind(sec)}"><span class="lab"><span>${esc(sec.label)}</span>${pics.length ? '' : secPicButton(sec, idx)}</span>
+        ${lines ? `<span class="m-lines">${ls.map((x) => `<span class="m-line ed-tap" ${editAttrs(x.si, x.li)}><span class="m-pic">${esc(x.l.pic || '＋')}</span><span>${fullLine(song, x, mapShow.chords)}</span></span>`).join('')}</span>`
+          : `<span class="ed-strip">${ls.map((x) => picButton(x.l, x.si, x.li)).join('')}</span>`}</div>`;
+    }
     if (only) return `<button type="button" class="sec ${altKind(sec)}" data-sec="${idx}" aria-label="${esc(sec.label)}"><span class="strip">${esc(strip || '♪')}</span>${chs}</button>`;
     const rows = lines ? sec.lines.map((l, li) => ({ l, li, si: idx })).filter((x) => !x.l.others && !x.l.hide) : [];
     return `<button type="button" class="sec ${altKind(sec)}" data-sec="${idx}">
@@ -576,6 +591,7 @@ function renderSong() {
       <button type="button" class="btn icon" id="back" aria-label="Back to Today" title="Back">${ICON.back}</button>
       <div class="grow"><h1 class="song-title">${esc(song.title)}</h1>
         <p class="facts">${song.artist ? `${esc(song.artist)} · ` : ''}Key of ${esc(song.key)} · ${song.tempo ? `${esc(song.tempo)} · ` : ''}you: ${esc(song.role.charAt(0).toLowerCase() + song.role.slice(1))}</p></div>
+      ${editButton()}
     </div>
     <div class="chips" role="group" aria-label="Show on the map">
       ${show('pics', 'Pictures', !only)}${show('starts', 'Starts', !only && !lines)}${show('chords', 'Chords')}${show('lines', 'Whole lines')}${show('only', 'Pictures only')}${accentChip(song, lines && !only)}
@@ -585,6 +601,7 @@ function renderSong() {
       <button type="button" class="chip" id="comic">${ICON.comic} Comic</button>
       ${songLinks(song)}
     </div>
+    ${edit ? `<p class="cap">${lines ? 'Tap a line to change its picture.' : 'Tap a picture to change it.'}</p>` : ''}
     <div class="map${hidden ? ' hidden' : ''}${only ? ' only' : ''}${lines ? ' lines' : ''}">
       ${rows.map((row) => `<div class="map-row">${row.map((sec, i) => `${i ? `<span class="arrow">${ICON.arrow}</span>` : ''}${secCard(sec)}`).join('')}</div>`).join('')}
     </div>
@@ -602,6 +619,7 @@ function renderSong() {
     store.set('map-show', mapShow); renderSong(); }; });
   app.querySelectorAll('[data-sec]').forEach((b) => { b.onclick = () => go('section', { secIdx: Number(b.dataset.sec), level: 0 }); });
   wireAccent(renderSong);
+  wireEdit(song);
   $('hide').onclick = () => { state.hideMap = !state.hideMap; renderSong(); };
   wireSongButtons(song);
   if ($('story')) $('story').onclick = () => go('story', { storyOpen: new Set() });
@@ -613,7 +631,7 @@ function renderStory() {
   const song = songById(state.songId);
   if (!song) return go('today');
   const open = state.storyOpen || (state.storyOpen = new Set());
-  const firsts = store.get('story-firsts', true);
+  const firsts = store.get('story-firsts', true), edit = Boolean(state.picEdit);
   const all = [];
   song.sections.forEach((sec, si) => { if (sung(sec)) sec.lines.forEach((l, li) => { if (!l.others && !l.hide) all.push(`${si}-${li}`); }); });
   const allOpen = all.length && all.every((k) => open.has(k));
@@ -621,8 +639,9 @@ function renderStory() {
     <div class="song-head">
       <button type="button" class="btn icon" id="back" aria-label="Back to the story map" title="Back">${ICON.back}</button>
       <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">The story</h1></div>
+      ${editButton()}
     </div>
-    <p class="cap">Read each part's little story and picture it. Then sing it looking only at the pictures. Tap a picture to see its line.</p>
+    <p class="cap">${edit ? 'Tap a line to change its picture.' : "Read each part's little story and picture it. Then sing it looking only at the pictures. Tap a picture to see its line."}</p>
     <div class="chips">
       <button type="button" class="chip${firsts ? ' on' : ''}" id="st-firsts" aria-pressed="${firsts}">First words</button>
       <button type="button" class="chip" id="st-all">${allOpen ? 'Hide all the lines' : 'Show all the lines'}</button>${accentChip(song)}
@@ -636,8 +655,8 @@ function renderStory() {
             <div class="slines">${sec.lines.map((l, li) => {
               if (l.others || l.hide) return '';
               const k = `${si}-${li}`, w = l.t.split(' ');
-              return `<button type="button" class="sline${open.has(k) ? ' open' : ''}" data-k="${k}" aria-expanded="${open.has(k)}">
-                <span class="sp">${esc(l.pic || sec.pic || '•')}</span>
+              return `<button type="button" class="sline${open.has(k) ? ' open' : ''}${edit ? ' ed-tap' : ''}" ${edit ? `data-edit="${si}/${li}"` : `data-k="${k}" aria-expanded="${open.has(k)}"`}>
+                <span class="sp">${esc(l.pic || (l.nopic ? '' : sec.pic) || (edit ? '＋' : '•'))}</span>
                 <span class="st">${open.has(k) && accentOn(song) ? saidLine(song, l.t) : firsts || open.has(k) ? `<b>${esc(w[0])}</b>` : ''}${open.has(k) ? (accentOn(song) ? '' : ` ${esc(w.slice(1).join(' '))}`) : (firsts ? ' <span class="dots">…</span>' : '<span class="dots">tap to see the line</span>')}</span>
               </button>`;
             }).join('')}</div>
@@ -652,6 +671,7 @@ function renderStory() {
   $('st-all').onclick = () => { if (allOpen) open.clear(); else all.forEach((k) => open.add(k)); renderStory(); };
   app.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { const k = b.dataset.k; if (open.has(k)) open.delete(k); else open.add(k); renderStory(); }; });
   wireAccent(renderStory);
+  wireEdit(song);
   $('st-gm').onclick = () => startGuitar(song);
   $('st-quiz').onclick = () => startSession(itemsFor(song).filter((it) => it.type === 'start').map((it) => ({ it })), song.title);
 }
@@ -791,13 +811,61 @@ function renderComic() {
     p.onclick = peek;
     p.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); peek(); } };
   });
-  app.querySelectorAll('[data-edit]').forEach((p) => {
-    const open = () => { const [si, li] = p.dataset.edit.split('/').map(Number); openLineEditor(song, si, li); };
-    p.onclick = open;
-    p.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
-  });
+  wireEdit(song);
 }
 
+/* ----- Changing pictures: the same editor in every view ----- */
+// Song page, story, section and practice have an Edit button; while it's on, tapping a line or its picture opens the editor.
+// The comic has its own Edit (each line gets a panel); guitar mode's Edit opens the line you're on.
+const editButton = (small) => `<button type="button" class="btn${state.picEdit ? ' on' : ''}${small ? ' small' : ''}" id="pic-edit" aria-pressed="${Boolean(state.picEdit)}">${state.picEdit ? 'Done' : '✎ Edit'}</button>`;
+const editAttrs = (si, li) => `role="button" tabindex="0" data-edit="${si}/${li}"`;
+const picButton = (l, si, li) => `<button type="button" class="ed-pick" data-edit="${si}/${li}" aria-label="Change the picture for line ${li + 1}">${esc(l.pic || '＋')}</button>`;
+const secPicButton = (sec, si) => `<button type="button" class="ed-pick" data-edit="${si}/sec" aria-label="Change the picture for ${esc(sec.label)}">${esc(sec.pic || '＋')}</button>`;
+function wireEdit(song) {
+  if ($('pic-edit')) $('pic-edit').onclick = () => { state.picEdit = !state.picEdit; render(); };
+  app.querySelectorAll('[data-edit]').forEach((p) => {
+    const open = () => { const [si, li] = p.dataset.edit.split('/'); if (li === 'sec') openSectionPicture(song, Number(si)); else openLineEditor(song, Number(si), Number(li)); };
+    p.onclick = open;
+    if (p.tagName !== 'BUTTON') p.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+  });
+}
+// One row of pictures in the editor: tap one to remove it, type an emoji to add it, or tap a suggestion.
+const picSlot = (id, p, sugg) => `<div class="ed-pics">${graphemes(p).map((g, i) => `<button type="button" class="ed-pic" data-slot="${esc(id)}" data-gi="${i}" aria-label="Remove ${esc(g)}">${esc(g)}<span>×</span></button>`).join('')}
+          <input class="ed-add" data-slot="${esc(id)}" placeholder="+ emoji" aria-label="Add a picture" autocomplete="off" autocorrect="off" spellcheck="false">
+          ${sugg.filter((g) => !graphemes(p).includes(g)).map((g) => `<button type="button" class="ed-sugg" data-slot="${esc(id)}" data-add="${esc(g)}" title="Add">${esc(g)}</button>`).join('')}
+        </div>`;
+function wireSlots(card, getP, setP, draw) {
+  card.querySelectorAll('.ed-pic').forEach((b) => { b.onclick = () => { const gs = graphemes(getP(b.dataset.slot)); gs.splice(Number(b.dataset.gi), 1); setP(b.dataset.slot, gs.join('')); draw(); }; });
+  card.querySelectorAll('.ed-sugg').forEach((b) => { b.onclick = () => { setP(b.dataset.slot, getP(b.dataset.slot) + b.dataset.add); draw(); }; });
+  card.querySelectorAll('.ed-add').forEach((inp) => {
+    inp.oninput = () => {
+      const add = graphemes(inp.value).filter((g) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g)).join('');
+      if (!add) return;
+      const id = inp.dataset.slot;
+      setP(id, getP(id) + add); draw();
+      const again = card.querySelector(`.ed-add[data-slot="${CSS.escape(id)}"]`); if (again) again.focus();
+    };
+  });
+}
+// The section's own picture (beside its name).
+function openSectionPicture(song, si) {
+  const sec = song.sections[si], card = $('line-card'), sheet = $('line-sheet');
+  const sugg = graphemes(sec.pic0).concat(linePics(sec).flatMap(graphemes)).filter((g, i, a) => a.indexOf(g) === i);
+  let p = sec.pic || '';
+  const draw = () => {
+    card.innerHTML = `
+      <div class="sheet-head"><h2>${esc(sec.label)}</h2>
+        <button type="button" class="btn icon" data-close aria-label="Close" title="Close">${ICON.close}</button></div>
+      <div class="ed-slot"><div class="ed-w">Picture for the whole section</div>${picSlot('', p, sugg)}</div>
+      <div class="ed-btns"><button type="button" class="btn" id="ed-reset"${p === sec.pic0 ? ' disabled' : ''}>Original picture</button><span class="grow"></span>
+        <button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="ed-save">Save</button></div>`;
+    wireSlots(card, () => p, (id, v) => { p = v; }, draw);
+    $('ed-reset').onclick = () => { p = sec.pic0; draw(); };
+    $('ed-save').onclick = () => { setMark(song, sec, 'sec', p === sec.pic0 ? null : { p }); sheet.hidden = true; render(); };
+  };
+  draw();
+  sheet.hidden = false;
+}
 /* ----- Line editor: tap the words that matter (key words), give each one pictures ----- */
 const normW = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 function findRun(words, phrase) {
@@ -838,6 +906,12 @@ function openLineEditor(song, si, li) {
     const near = Object.keys(picsFor).find((k) => k && (ph.key.includes(k) || k.includes(ph.key)));
     return near ? picsFor[near] : '';
   };
+  // Outside the comic, a line with no marked picture is showing its original (or one given to it there): start from that one.
+  // A line the comic folds away (marked, but with nothing on it) stays folded.
+  const inComic = state.view === 'comic', marked = lineKeys(l).some((k) => k.p);
+  const folded = Boolean(l.keys && !l.keys.length);
+  const setAll = (p) => { const phs = phrases(); if (phs.length) phs.forEach((ph, i) => { picsFor[ph.key] = i ? '' : p; }); else whole = p; };
+  if (!inComic && !marked && l.pic) setAll(l.pic);
   const card = $('line-card'), sheet = $('line-sheet');
   const n = comicLines(song).find((x) => x.si === si && x.li === li);
   const draw = () => {
@@ -847,38 +921,30 @@ function openLineEditor(song, si, li) {
     card.innerHTML = `
       <div class="sheet-head"><h2>${esc(sec.label)} · line ${n ? n.n : li + 1}</h2>
         <button type="button" class="btn icon" data-close aria-label="Close" title="Close">${ICON.close}</button></div>
-      <p class="cap">Tap the words that matter most. They become the key words in the comic.</p>
+      <p class="cap">${inComic ? 'Tap the words that matter most. They become the key words in the comic.' : 'Change the picture below. Tap words to make them key words, each with its own picture.'}</p>
       <div class="ed-words">${words.map((w, i) => `<button type="button" class="ed-word${sel.has(i) ? ' on' : ''}" data-wi="${i}">${esc(w)}</button>`).join('')}</div>
       ${slots.map((s) => `<div class="ed-slot">
-        <div class="ed-w">${s.w ? `<span class="ed-k">${esc(s.w)}</span>` : (phs.length ? '' : 'Picture for the whole line <span class="cap">(leave empty and the line folds into the panel before)</span>')}</div>
-        <div class="ed-pics">${graphemes(s.p).map((g, i) => `<button type="button" class="ed-pic" data-slot="${esc(s.id)}" data-gi="${i}" aria-label="Remove ${esc(g)}">${esc(g)}<span>×</span></button>`).join('')}
-          <input class="ed-add" data-slot="${esc(s.id)}" placeholder="+ emoji" aria-label="Add a picture" autocomplete="off" autocorrect="off" spellcheck="false">
-          ${sugg.filter((g) => !graphemes(s.p).includes(g)).map((g) => `<button type="button" class="ed-sugg" data-slot="${esc(s.id)}" data-add="${esc(g)}" title="Add">${esc(g)}</button>`).join('')}
-        </div></div>`).join('')}
+        <div class="ed-w">${s.w ? `<span class="ed-k">${esc(s.w)}</span>` : (phs.length ? '' : `Picture for the whole line${inComic ? ' <span class="cap">(leave empty and the line folds into the panel before)</span>' : ''}`)}</div>
+        ${picSlot(s.id, s.p, sugg)}</div>`).join('')}
       <div class="ed-btns">
-        <button type="button" class="btn" id="ed-reset">Clear this line</button><span class="grow"></span>
+        <button type="button" class="btn" id="ed-reset">${inComic ? 'Clear this line' : 'Original picture'}</button><span class="grow"></span>
         <button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="ed-save">Save</button>
       </div>`;
     const setP = (id, p) => { if (phs.length) picsFor[id] = p; else whole = p; };
     const getP = (id) => slots.find((s) => s.id === id).p;
     card.querySelectorAll('[data-wi]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.wi); phs.forEach((ph) => { picsFor[ph.key] = picFor(ph); }); if (sel.has(i)) sel.delete(i); else sel.add(i); draw(); }; });
-    card.querySelectorAll('.ed-pic').forEach((b) => { b.onclick = () => { const gs = graphemes(getP(b.dataset.slot)); gs.splice(Number(b.dataset.gi), 1); setP(b.dataset.slot, gs.join('')); draw(); }; });
-    card.querySelectorAll('.ed-sugg').forEach((b) => { b.onclick = () => { setP(b.dataset.slot, getP(b.dataset.slot) + b.dataset.add); draw(); }; });
-    card.querySelectorAll('.ed-add').forEach((inp) => {
-      inp.oninput = () => {
-        const add = graphemes(inp.value).filter((g) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g)).join('');
-        if (!add) return;
-        const id = inp.dataset.slot;
-        setP(id, getP(id) + add); draw();
-        const again = card.querySelector(`.ed-add[data-slot="${CSS.escape(id)}"]`); if (again) again.focus();
-      };
-    });
-    $('ed-reset').onclick = () => { setMark(song, sec, li, null); sheet.hidden = true; renderComic(); };
+    wireSlots(card, getP, setP, draw);
+    $('ed-reset').onclick = () => { if (!inComic) { setAll(l.pic0); draw(); return; } setMark(song, sec, li, null); sheet.hidden = true; render(); };
     $('ed-save').onclick = () => {
       const keys = phs.length ? slots.map((s) => ({ w: s.w, p: s.p })) : (whole ? [{ w: '', p: whole }] : []);
-      setMark(song, sec, li, { keys, ...(l.up ? { up: true } : {}), ...(l.hide ? { hide: true } : {}) });
+      const has = keys.some((k) => k.p), old = (marks.songs[song.id] || {})[lineKey(sec, li)] || {};
+      const entry = { keys, ...(l.up ? { up: true } : {}), ...(l.hide ? { hide: true } : {}) };
+      if (inComic) { if (!has && old.nopic) entry.nopic = true; else if (!has && old.pic) entry.pic = old.pic; }
+      else if (!has) entry.nopic = true;
+      else if (folded && !phs.length) { entry.keys = []; if (whole !== l.pic0) entry.pic = whole; }
+      setMark(song, sec, li, entry);
       sheet.hidden = true;
-      renderComic();
+      render();
     };
   };
   draw();
@@ -997,17 +1063,19 @@ function renderSection() {
   const sung_ = song.sections.map((s, i) => [s, i]).filter(([s]) => sung(s));
   const pos = sung_.findIndex(([, i]) => i === state.secIdx);
   const sec = song.sections[state.secIdx];
-  const level = state.level || 0;
+  const level = state.level || 0, edit = Boolean(state.picEdit);
   app.innerHTML = `
     <div class="song-head">
       <button type="button" class="btn icon" id="back" aria-label="Back" title="Back">${ICON.back}</button>
-      <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">${esc(sec.label)} ${sec.pic ? esc(sec.pic) : ''}</h1>
+      <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">${esc(sec.label)} ${edit ? secPicButton(sec, state.secIdx) : sec.pic ? esc(sec.pic) : ''}</h1>
       ${sec.note ? `<p class="facts">${esc(sec.note)}</p>` : ''}</div>
+      ${editButton()}
     </div>
     ${sec.story ? `<p class="story-text">${esc(sec.story)}</p>` : ''}
     <div class="levels" role="group" aria-label="Help level">${LEVELS.slice(0, 4).concat('Chords off').map((l, i) => `<button type="button" class="btn${(i < 4 ? level === i : state.noChords) ? ' on' : ''}" data-l="${i}" aria-pressed="${i < 4 ? level === i : Boolean(state.noChords)}">${l}</button>`).join('')}</div>
     ${hasAccent(song) ? `<div class="chips">${accentChip(song, !level)}</div>` : ''}
-    <div class="card"><div class="lyrics${state.noChords ? ' no-chords' : ''}">${sec.lines.map((l) => lineHTML(l, level, true, accentOn(song))).join('')}</div></div>
+    <div class="card"><div class="lyrics${state.noChords ? ' no-chords' : ''}">${sec.lines.map((l, li) => (edit && !l.others ? `<div class="ed-tap" ${editAttrs(state.secIdx, li)}>${lineHTML({ ...l, pic: l.pic || '＋' }, level, true, accentOn(song))}</div>` : lineHTML(l, level, true, accentOn(song)))).join('')}</div></div>
+    ${edit ? '<p class="cap">Tap a line to change its picture, or the one beside the title.</p>' : ''}
     <p class="cap">Chord changes: ${esc(sec.chords.map((c) => c.c).join(' → '))}</p>
     <div class="go-row">
       <button type="button" class="btn" id="prev" ${pos > 0 ? '' : 'disabled'}>${ICON.prev} ${pos > 0 ? esc(sung_[pos - 1][0].label) : 'Start'}</button>
@@ -1017,6 +1085,7 @@ function renderSection() {
   $('back').onclick = () => goHome();
   app.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => { const l = Number(b.dataset.l); if (l === 4) state.noChords = !state.noChords; else state.level = l; renderSection(); }; });
   wireAccent(renderSection);
+  wireEdit(song);
   $('prev').onclick = () => go('section', { secIdx: sung_[pos - 1][1] });
   $('next').onclick = () => go('section', { secIdx: sung_[pos + 1][1] });
   $('prac').onclick = () => startSession(itemsFor(song).filter((it) => it.sec === sec).map((it) => ({ it, learn: !isSeen(it) })), `${song.title}: ${sec.label}`);
@@ -1069,6 +1138,7 @@ function renderPractice() {
         <div class="prog-line"><span>${esc(song.title)}</span><span>${s.i + 1} of ${n}</span></div>
         <div class="prog"><i style="width:${Math.round((s.i / n) * 100)}%"></i></div>
       </div>
+      ${it.type === 'chords' ? '' : editButton()}
     </div>
     ${it.type === 'chords' ? '' : `<div>${prevHTML}</div>`}
     ${body}
@@ -1080,6 +1150,7 @@ function wordsBody(s, card) {
   const it = card.it, sec = it.sec;
   const isStart = it.type === 'start';
   const level = s.revealed ? 0 : s.level;
+  const edit = Boolean(state.picEdit), si = it.song.sections.indexOf(sec), at = (l) => sec.lines.indexOf(l);
   const lines = isStart ? sec.lines.filter((l) => !l.others && !l.hide).slice(0, s.revealed ? 2 : 1) : sec.lines.filter((l) => !l.hide);
   const ask = card.learn && it.type === 'words' && !s.revealed && s.level === 0
     ? `Learn <em>${esc(sec.label)}</em>`
@@ -1088,11 +1159,12 @@ function wordsBody(s, card) {
   if (level === 4) {
     // Picture only: one picture per line when the song has them (just the first for "how does it start?")
     const pics = lines.filter((l) => !l.others).map((l) => l.pic).filter(Boolean);
-    inner = `<div class="pic-only"><span class="p${pics.length > 1 ? ' many' : ''}">${esc(pics.length ? pics.join(' ') : sec.pic || '?')}</span><span>${esc(isStart ? sec.label : sec.keys || '')}</span></div>`;
+    if (edit) inner = `<div class="pic-only"><span class="ed-strip">${lines.filter((l) => !l.others).map((l) => picButton(l, si, at(l))).join('')}</span></div>`;
+    else inner = `<div class="pic-only"><span class="p${pics.length > 1 ? ' many' : ''}">${esc(pics.length ? pics.join(' ') : sec.pic || '?')}</span><span>${esc(isStart ? sec.label : sec.keys || '')}</span></div>`;
   } else {
     inner = lines.map((l, i) => l.others
       ? `<div class="ln others">(${esc(l.t)})</div>`
-      : `<div class="ln${i === 0 ? ' first' : ''}">${l.pic ? `<span class="lp">${esc(l.pic)}</span>` : ''}${!level && accentOn(it.song) ? saidLine(it.song, l.t) : esc(fadeLine(l.t, level))}</div>`).join('');
+      : `<div class="ln${i === 0 ? ' first' : ''}${edit ? ' ed-tap' : ''}"${edit ? ` ${editAttrs(si, at(l))}` : ''}>${l.pic || edit ? `<span class="lp">${esc(l.pic || '＋')}</span>` : ''}${!level && accentOn(it.song) ? saidLine(it.song, l.t) : esc(fadeLine(l.t, level))}</div>`).join('');
   }
   const learnNote = card.learn && it.type === 'words' && s.level === 0 && !s.revealed
     ? '<p class="cap">New one. Read it through, sing it a couple of times, then try it with less help (tap A b c).</p>' : '';
@@ -1129,6 +1201,7 @@ function chordBody(s, card) {
 }
 function wirePractice(s, card) {
   wireAccent(renderPractice);
+  wireEdit(card.it.song);
   app.querySelectorAll('[data-level]').forEach((b) => { b.onclick = () => { s.level = Number(b.dataset.level); s.revealed = false; renderPractice(); }; });
   const rv = $('reveal'); if (rv) rv.onclick = () => { s.revealed = true; renderPractice(); };
   app.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => finishCard(b.dataset.g); });
@@ -1234,6 +1307,7 @@ function renderGuitar() {
       <div class="row-actions">
         ${hasAccent(song) ? `<button type="button" class="btn${accentOn(song) && !lvl ? ' on' : ''} ac-chip" id="gm-accent" aria-pressed="${accentOn(song) && !lvl}"${lvl ? ' disabled title="Shows with the full words: tap Help or Peek"' : ''}>Accent</button>` : ''}
         <button type="button" class="btn" id="gm-level">Help: <span style="color:var(--accent)">${esc(LEVELS[g.level].toLowerCase())}</span></button>
+        <button type="button" class="btn" id="gm-edit" ${step.solo || step.grade ? 'disabled' : ''}>✎ Edit</button>
         <span class="cap">${g.i + 1}/${g.steps.length}</span>
       </div>
     </div>
@@ -1249,6 +1323,7 @@ function renderGuitar() {
   $('gm-done').onclick = () => { releaseWake(); goHome({ songId: song.id }); };
   $('gm-level').onclick = () => { g.level = (g.level + 1) % 5; store.set('gm-level', g.level); renderGuitar(); };
   if ($('gm-accent')) $('gm-accent').onclick = () => { store.set('accent-on', !accentOn(song)); renderGuitar(); };
+  $('gm-edit').onclick = () => openLineEditor(song, step.si, step.li);
   $('gm-back').onclick = () => gmMove(-1);
   $('gm-next').onclick = () => gmMove(1);
   $('gm-peek').onclick = () => { g.peek = !g.peek; renderGuitar(); };
@@ -1268,6 +1343,7 @@ function gmMove(d) {
   renderGuitar();
 }
 document.addEventListener('keydown', (e) => {
+  if (!$('line-sheet').hidden) return;   // changing a picture: the pedal waits
   if (state.view !== 'guitar' || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.closest && e.target.closest('input, textarea')) return;
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); gmMove(1); }

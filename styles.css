@@ -395,3 +395,14 @@ button.c-tag { appearance: none; font-family: inherit; cursor: pointer; }
 .ac-word i { font-style: normal; font-size: 13px; color: var(--faint); }
 .gm-now.gm-said { font-size: clamp(28px, 5.6vw, 68px); }
 .gm-said .say { font-family: Inter, system-ui, sans-serif; font-size: .42em; }
+
+/* editing pictures: what you can tap */
+.ed-tap { cursor: pointer; border-radius: 10px; outline: 2px dashed var(--accent-line); outline-offset: 3px; }
+.ed-tap:hover, .ed-tap:focus-visible { outline-color: var(--accent-fill); }
+.sec.editing { cursor: default; }
+.sec.editing .m-lines { gap: 14px; }
+.ed-strip { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.sec .ed-strip { justify-content: flex-start; }
+.ed-pick { appearance: none; min-width: 44px; min-height: 44px; padding: 4px 8px; font-size: 26px; line-height: 1; letter-spacing: 0; color: var(--ink); background: var(--card); border: 2px dashed var(--accent-line); border-radius: 12px; cursor: pointer; }
+.ed-pick:hover, .ed-pick:focus-visible { border-color: var(--accent-fill); }
+.song-head > .btn:not(.icon), .prac-top > .btn:not(.icon) { flex: none; }
