@@ -80,7 +80,8 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
     2 = the verses stacked for a repeat. Outline entries with `"format": "musescore"` say which syllables make each
     section (`take: [[row, from, to]]`), plus `fix` (chart typos), `join`/`nojoin`, `breaks`/`nobreak`, and
     `chordEdits` (David's pencil marks: `replace`, add, or `moveTo`).
-  - `tools/build.py outline.json songs.json` (run in off-book-data) builds both kinds. Extract output lives in
+  - `tools/build.py outline.json songs.json` (run in off-book-data) builds both kinds. A typed verse with extra lines at the
+    end takes `tagChords` (one `[[chord, word], …]` per extra line; Colombina verse 7's are a guess, said in its note). Extract output lives in
     off-book-data/extract/ (private: it has the words).
   - Chords-over-words sheets (most Elder Care charts, iPad-printed text PDFs or scans): `tools/extract-sheet.py`
     (text PDFs: letter x from the font's widths via pypdf; scans: Apple text recognition through `tools/.bin/read-words

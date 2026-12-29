@@ -140,7 +140,10 @@ def build(spec, data):
                 sec['note'] = s['note']
             sung = [l for l in b['lines'] if not l['others']]
             src_lines = src['lines'] if src else []
-            if src and len(src_lines) != len(sung):
+            # tagChords: chords for extra lines at the end that the source verse doesn't have, one [[chord, word], ...] per line
+            tag = s.get('tagChords', []) if src else []
+            fits = bool(src) and len(src_lines) + len(tag) == len(sung)
+            if src and not fits:
                 for c in sec['chords']:
                     c['cue'] = ''
             j = 0
@@ -148,15 +151,19 @@ def build(spec, data):
                 line = {'t': l['t']}
                 if l['others']:
                     line['others'] = True
-                elif src and len(src_lines) == len(sung):
+                elif fits and j >= len(src_lines):
+                    line['ch'] = [{'i': i, 'c': c} for c, i in tag[j - len(src_lines)]]
+                    line['_tag'] = True
+                    j += 1
+                elif fits:
                     line['ch'] = [dict(c, i=min(c['i'], len(l['t'].split()) - 1)) for c in src_lines[j]['ch']]
                     j += 1
                 sec['lines'].append(line)
-            if src and len(src_lines) == len(sung):
+            if fits:
                 # chord cues: the word each chord lands on in this verse
                 cues = []
                 for ln in sec['lines']:
-                    if ln.get('others'):
+                    if ln.get('others') or ln.pop('_tag', False):
                         continue
                     w = ln['t'].split()
                     for c in ln.get('ch', []):
