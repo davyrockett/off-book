@@ -20,9 +20,10 @@ Live: https://www.davyrockett.com/off-book/
 - **Guitar mode** (iPad on a stand): one line at a time, big, with its chords. Tap the right side of the words (or
   press a Bluetooth page-turner pedal) for the next line, the left side to go back. **Peek** shows the full line.
   The screen stays on.
-- **Accent** (OM2G songs only, on the song page and in the comic): the words to change for the 1963 London accent, in
-  amber, with how to say each one underneath. **Light London** or **Cockney** (adds dropped H's, "fink", "die" for
-  "day"). **Word list** groups them by sound. A section's page and Guitar mode have an Accent switch too.
+- **Accent** (OM2G songs only): wherever whole lines are written out, the words to change for the 1963 London accent are
+  purple, with how to say each one underneath. The purple **Accent** switch turns it on or off everywhere at once.
+  **Accent guide** has the whole song, a **Word list** by sound, and the choice of **Light London** or **Cockney**
+  (adds dropped H's, "fink", "die" for "day").
 - Your progress is the same on your phone and iPad, and the 8 AM Today note says what's up next.
 
 ## Where things are
