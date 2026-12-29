@@ -20,12 +20,15 @@ Live: https://www.davyrockett.com/off-book/
 - **Guitar mode** (iPad on a stand): one line at a time, big, with its chords. Tap the right side of the words (or
   press a Bluetooth page-turner pedal) for the next line, the left side to go back. **Peek** shows the full line.
   The screen stays on.
+- **Accent** (OM2G songs only, on the song page and in the comic): the words to change for the 1963 London accent, in
+  amber, with how to say each one underneath. **Light London** or **Cockney** (adds dropped H's, "fink", "die" for
+  "day"). **Word list** groups them by sound. A section's page and Guitar mode have an Accent switch too.
 - Your progress is the same on your phone and iPad, and the 8 AM Today note says what's up next.
 
 ## Where things are
 
 - The lyrics are copyrighted, so they're kept in the **private** `off-book-data` repo, never in this public one.
   The app loads them with your access key (Settings, or the Apps screen).
-- `index.html`, `styles.css`, `app.js` the app. `sw.js` the offline copy (bump with `tools/bump.sh`).
+- `index.html`, `styles.css`, `app.js` the app. `accent.js` the accent words (change a spelling there). `sw.js` the offline copy (bump with `tools/bump.sh`).
 - `tools/extract.py` + `tools/build.py` read the words and chords out of the score PDFs (no retyping).
   `tools/make-icons.py` draws the icon. `Start Off Book.command` runs it on the Mac (port 8785).

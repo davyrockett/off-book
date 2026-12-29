@@ -368,3 +368,19 @@ button.c-tag { appearance: none; font-family: inherit; cursor: pointer; }
 .ed-sugg { appearance: none; font-size: 24px; background: transparent; border: 2px dashed var(--line); border-radius: 12px; padding: 4px 8px; opacity: .75; cursor: pointer; }
 .ed-btns { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 .ed-btns .grow { flex: 1; }
+
+/* accent: words that change in amber, how to say them underneath */
+.ac { color: var(--accent); font-weight: 700; }
+.say { font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--accent); white-space: nowrap; }
+.ac-page { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.ac-page .card { gap: 12px; padding: 18px; }
+.ac-page .lyrics { gap: 14px; }
+.ac-page .w > span:first-child + span { min-height: 1.2em; }
+.ac-words { display: flex; flex-wrap: wrap; gap: 8px; }
+.ac-word { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 10px; background: var(--card2); font-size: 17px; }
+.ac-word b { color: var(--accent); }
+.ac-word i { font-style: normal; font-size: 13px; color: var(--faint); }
+.gm .btn.on { background: var(--accent-fill); border-color: var(--accent-fill); }
+.gm-now.said { font-size: clamp(28px, 5.6vw, 68px); }
+.gm-now.said .w { display: inline-flex; vertical-align: top; }
+.gm-now.said .say { font-family: Inter, system-ui, sans-serif; font-size: .42em; }

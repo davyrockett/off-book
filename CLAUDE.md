@@ -123,6 +123,14 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   The OM2G songs got **guessed** key words (David chose "you guess, I fix", 2026-12-04): off-book-data
   `tools/key-guess.py <set or song ids>` picks each line's stand-out word and keeps the line's own picture (so
   other screens don't change; `tools/emoji-words.json` only for lines with none), repeats copy the first line, never touches lines already marked, prints counts only. Mock-ups live in gitignored `private/mockups/`.
+- **Accent** (David, 2026-12-28: "show which words I need to change and how to say them phonetically"; OM2G only): the
+  accent settled in a claude.ai chat is 1963 skiffle / early Beatles, working-class and cheeky, **light London by
+  default** (dropped R, linking R before a vowel, rounded short O, "geh-oo" long O, crisp T, "ah" in can't/dance/ask,
+  short flat A) with **Cockney** extras as a second level (dropped H, TH to F/V, "day" towards "die"). `accent.js` =
+  dictionary of single words (public, so never phrases from a song) + the linking-R rule. Accent page (`songLinks`, so
+  also in the comic): in the lines, or a word list by sound. The Accent switch on a section and in guitar mode works
+  at full words only, greyed out otherwise. A new OM2G song needs its missing words added. Spellings are Claude's, not
+  checked by the show's director or dialect coach.
 - **Chart** (David: "for every song, I should be able to look at the full chart that you're pulling from"):
   `tools/charts.py outline.json` (in off-book-data) renders each song's `pdf` to page PNGs in off-book-data/charts/
   (colour, so pencil marks show), named with a hash, and records them as the song's `chart`. The app fetches them

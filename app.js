@@ -364,6 +364,7 @@ function render() {
   if (state.view === 'story') return renderStory();
   if (state.view === 'comic') return renderComic();
   if (state.view === 'chart') return renderChart();
+  if (state.view === 'accent') return renderAccent();
   if (state.view === 'section') return renderSection();
   if (state.view === 'practice') return renderPractice();
   if (state.view === 'guitar') return renderGuitar();
@@ -395,6 +396,7 @@ const ICON = {
   book: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7"/></svg>',
   sheet: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h8"/></svg>',
   comic: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/></svg>',
+  speak: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8 8 0 0 1-8 8H4l2.2-3.1A8 8 0 1 1 21 11.5z"/><path d="M9 10h8M9 14h5"/></svg>',
   music: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
 };
 
@@ -519,11 +521,12 @@ function startWords(sec, song) {
   while (n < Math.min(7, w.length) && rivals.some((o) => o.length >= n && plain(o, n) === plain(w, n))) n++;
   return `“${w.slice(0, n).join(' ')}${w.length > n ? '…' : ''}”`;
 }
-// The same buttons on the song page and in the comic: Chart, Listen, Guitar mode, Quiz, Learn the next section.
+// The same buttons on the song page and in the comic: Chart, Listen, Accent, Guitar mode, Quiz, Learn the next section.
 const freshIn = (song) => itemsFor(song).find((it) => it.type === 'words' && !isSeen(it));
 function songLinks(song) {
   return `${song.chart ? `<button type="button" class="chip" id="chart">${ICON.sheet} Chart</button>` : ''}
-      <a class="chip" href="https://music.apple.com/us/search?term=${encodeURIComponent(song.listen || `${setOf(song).title} ${song.title}`)}" target="_blank" rel="noopener">${ICON.music} Listen</a>`;
+      <a class="chip" href="https://music.apple.com/us/search?term=${encodeURIComponent(song.listen || `${setOf(song).title} ${song.title}`)}" target="_blank" rel="noopener">${ICON.music} Listen</a>
+      ${hasAccent(song) ? `<button type="button" class="chip" id="accent">${ICON.speak} Accent</button>` : ''}`;
 }
 function songButtons(song) {
   const fresh = freshIn(song);
@@ -537,6 +540,7 @@ function wireSongButtons(song) {
   $('quiz').onclick = () => startSession(itemsFor(song).filter((it) => it.type === 'start').map((it) => ({ it })), song.title);
   if ($('learn')) $('learn').onclick = () => startSession(itemsFor(song).filter((it) => it.sec === fresh.sec && !isSeen(it)).map((it) => ({ it, learn: true })), `${song.title}: ${fresh.sec.label}`);
   if ($('chart')) $('chart').onclick = () => go('chart');
+  if ($('accent')) $('accent').onclick = () => go('accent');
 }
 function renderSong() {
   const song = songById(state.songId);
@@ -927,13 +931,55 @@ function renderChart() {
   });
 }
 
+/* ----- Accent: which words change for the show's London accent, and how to say them (word list in accent.js) ----- */
+const hasAccent = (song) => ACCENT_SETS.includes(song.set);
+const accentThick = () => store.get('accent-thick', 'light');   // light = light London, cockney = adds the cockney extras
+const accentOn = (song) => hasAccent(song) && store.get('accent-on', false);   // the switch on a section and in guitar mode
+const sayHTML = (w, a) => (a ? `<span class="ac">${esc(w)}</span><span class="say">${esc(a.say)}</span>` : `<span>${esc(w)}</span>`);
+function renderAccent() {
+  const song = songById(state.songId);
+  if (!song || !hasAccent(song)) return go('today');
+  const thick = accentThick(), cockney = thick === 'cockney', list = store.get('accent-view', 'lines') === 'list';
+  const mine = (sec) => (sec.lines || []).filter((l) => !l.others);
+  let body = '';
+  if (list) {
+    const found = new Map();
+    song.sections.forEach((sec) => mine(sec).forEach((l) => l.t.split(/\s+/).forEach((w) => {
+      const a = accentWord(w, cockney);
+      if (a) found.set(a.key, { ...a, n: (found.get(a.key) || { n: 0 }).n + 1 });
+    })));
+    const all = [...found.values()].sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
+    body = ACCENT_SOUNDS.map(([id, name, how]) => {
+      const ws = all.filter((a) => a.sounds.includes(id));
+      return ws.length ? `<section class="card ac-sound"><div><h2 class="card-title">${esc(name)}</h2><p class="cap">${esc(how)}</p></div>
+        <div class="ac-words">${ws.map((a) => `<span class="ac-word"><span>${esc(a.key)}</span><b>${esc(a.say)}</b>${a.n > 1 ? `<i>×${a.n}</i>` : ''}</span>`).join('')}</div></section>` : '';
+    }).join('');
+  } else {
+    body = song.sections.map((sec) => (mine(sec).length
+      ? `<section class="card ac-sec"><h2 class="kicker">${esc(sec.label)}</h2><div class="lyrics no-chords">${mine(sec).map((l) => lineHTML({ ...l, pic: '' }, 0, false, true)).join('')}</div></section>` : '')).join('');
+  }
+  const pick = (key, v, now, label) => `<button type="button" class="chip${now === v ? ' on' : ''}" data-ac="${key}" data-v="${v}" aria-pressed="${now === v}">${label}</button>`;
+  app.innerHTML = `
+    <div class="song-head">
+      <button type="button" class="btn icon" id="back" aria-label="Back" title="Back">${ICON.back}</button>
+      <div class="grow"><div class="kicker">${esc(song.title)}</div><h1 class="song-title">Accent</h1></div>
+    </div>
+    <div class="chips" role="group" aria-label="How thick">${pick('accent-thick', 'light', thick, 'Light London')}${pick('accent-thick', 'cockney', thick, 'Cockney')}</div>
+    <div class="chips" role="group" aria-label="Show">${pick('accent-view', 'lines', list ? 'list' : 'lines', 'In the lines')}${pick('accent-view', 'list', list ? 'list' : 'lines', 'Word list')}</div>
+    <p class="cap">${list ? 'Every word that changes in this song, by sound.' : 'Change the amber words; how to say each one is under it. <b>ŏ</b> = short O, rounded lips. <b>ă</b> = short, flat A. <b>-r</b> = keep the R, the next word starts with a vowel.'}</p>
+    <div class="ac-page">${body}</div>`;
+  $('back').onclick = () => goHome();
+  app.querySelectorAll('[data-ac]').forEach((b) => { b.onclick = () => { store.set(b.dataset.ac, b.dataset.v); renderAccent(); }; });
+}
+
 /* ----- One section, all the words ----- */
-function lineHTML(line, level, chords) {
+function lineHTML(line, level, chords, accent) {
   if (line.others) return `<div class="lline others">(${esc(line.t)})</div>`;
   const words = fadeLine(line.t, level === 4 ? 0 : level).split(' ');
+  const say = accent && !level ? accentLine(words, accentThick() === 'cockney') : [];
   const at = {};
   (line.ch || []).forEach((c) => { at[c.i] = (at[c.i] ? `${at[c.i]} ` : '') + c.c; });
-  return `<div class="lline">${line.pic ? `<span class="w lpic"><span class="c"></span><span>${esc(line.pic)}</span></span>` : ''}${words.map((w, i) => `<span class="w"><span class="c">${chords && at[i] ? esc(at[i]) : ''}</span><span>${esc(w)}</span></span>`).join('')}</div>`;
+  return `<div class="lline">${line.pic ? `<span class="w lpic"><span class="c"></span><span>${esc(line.pic)}</span></span>` : ''}${words.map((w, i) => `<span class="w"><span class="c">${chords && at[i] ? esc(at[i]) : ''}</span>${sayHTML(w, say[i])}</span>`).join('')}</div>`;
 }
 function renderSection() {
   const song = songById(state.songId);
@@ -949,7 +995,8 @@ function renderSection() {
     </div>
     ${sec.story ? `<p class="story-text">${esc(sec.story)}</p>` : ''}
     <div class="levels" role="group" aria-label="Help level">${LEVELS.slice(0, 4).concat('Chords off').map((l, i) => `<button type="button" class="btn${(i < 4 ? level === i : state.noChords) ? ' on' : ''}" data-l="${i}" aria-pressed="${i < 4 ? level === i : Boolean(state.noChords)}">${l}</button>`).join('')}</div>
-    <div class="card"><div class="lyrics${state.noChords ? ' no-chords' : ''}">${sec.lines.map((l) => lineHTML(l, level, true)).join('')}</div></div>
+    ${hasAccent(song) ? `<div class="chips"><button type="button" class="chip${accentOn(song) && !level ? ' on' : ''}" id="sec-accent" aria-pressed="${accentOn(song) && !level}"${level ? ' disabled' : ''}>${ICON.speak} Accent</button></div>` : ''}
+    <div class="card"><div class="lyrics${state.noChords ? ' no-chords' : ''}">${sec.lines.map((l) => lineHTML(l, level, true, accentOn(song))).join('')}</div></div>
     <p class="cap">Chord changes: ${esc(sec.chords.map((c) => c.c).join(' → '))}</p>
     <div class="go-row">
       <button type="button" class="btn" id="prev" ${pos > 0 ? '' : 'disabled'}>${ICON.prev} ${pos > 0 ? esc(sung_[pos - 1][0].label) : 'Start'}</button>
@@ -958,6 +1005,7 @@ function renderSection() {
     </div>`;
   $('back').onclick = () => goHome();
   app.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => { const l = Number(b.dataset.l); if (l === 4) state.noChords = !state.noChords; else state.level = l; renderSection(); }; });
+  if ($('sec-accent')) $('sec-accent').onclick = () => { store.set('accent-on', !accentOn(song)); renderSection(); };
   $('prev').onclick = () => go('section', { secIdx: sung_[pos - 1][1] });
   $('next').onclick = () => go('section', { secIdx: sung_[pos + 1][1] });
   $('prac').onclick = () => startSession(itemsFor(song).filter((it) => it.sec === sec).map((it) => ({ it, learn: !isSeen(it) })), `${song.title}: ${sec.label}`);
@@ -1161,9 +1209,10 @@ function renderGuitar() {
     const strip = lineChords(song, step.si, step.li).map((c) => c.c);
     chordsHTML = (strip.length ? strip : ['—']).map((c, i) => `<div class="${i === 0 ? 'now' : ''}">${esc(c)}</div>`).join('');
     const word = (l) => (lvl === 4 ? (l.pic ? '' : fadeLine(l.t, 3)) : fadeLine(l.t, lvl));
+    const say = !lvl && accentOn(song) ? accentLine(line.t.split(' '), accentThick() === 'cockney') : null;
     const pic = (l, cls) => (l.pic ? `<span class="${cls}">${esc(l.pic)}</span> ` : '');
     middle = `${prev ? `<div class="gm-prev${letters}">${esc(fadeLine(prev.t, Math.max(2, lvl === 4 ? 3 : lvl)))}</div>` : `<div class="gm-prev">${sec.pic ? esc(sec.pic) + ' ' : ''}${esc(sec.label)}</div>`}
-      <div class="gm-now${letters}">${pic(line, 'gm-pic')}${esc(word(line))}</div>
+      <div class="gm-now${letters}${say ? ' said' : ''}">${pic(line, 'gm-pic')}${say ? line.t.split(' ').map((w, i) => `<span class="w">${sayHTML(w, say[i])}</span>`).join(' ') : esc(word(line))}</div>
       ${next ? `<div class="gm-next${letters}">${pic(next, 'gm-pic-s')}${esc(fadeLine(next.t, Math.max(lvl, 2) === 4 ? 3 : Math.max(lvl, 2)))}</div>` : '<div class="gm-next"> </div>'}`;
   }
   app.innerHTML = `<div class="gm">
@@ -1171,6 +1220,7 @@ function renderGuitar() {
       <div class="row-actions"><button type="button" class="btn" id="gm-done">${ICON.close} Done</button>
         <span class="t">${esc(song.title)} <em>· ${esc(sec.label)}</em></span></div>
       <div class="row-actions">
+        ${hasAccent(song) ? `<button type="button" class="btn${accentOn(song) && !lvl ? ' on' : ''}" id="gm-accent" aria-pressed="${accentOn(song) && !lvl}"${lvl ? ' disabled title="Shows with the full words: tap Help or Peek"' : ''}>Accent</button>` : ''}
         <button type="button" class="btn" id="gm-level">Help: <span style="color:var(--accent)">${esc(LEVELS[g.level].toLowerCase())}</span></button>
         <span class="cap">${g.i + 1}/${g.steps.length}</span>
       </div>
@@ -1186,6 +1236,7 @@ function renderGuitar() {
   </div>`;
   $('gm-done').onclick = () => { releaseWake(); goHome({ songId: song.id }); };
   $('gm-level').onclick = () => { g.level = (g.level + 1) % 5; store.set('gm-level', g.level); renderGuitar(); };
+  if ($('gm-accent')) $('gm-accent').onclick = () => { store.set('accent-on', !accentOn(song)); renderGuitar(); };
   $('gm-back').onclick = () => gmMove(-1);
   $('gm-next').onclick = () => gmMove(1);
   $('gm-peek').onclick = () => { g.peek = !g.peek; renderGuitar(); };
