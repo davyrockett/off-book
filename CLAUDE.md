@@ -106,8 +106,8 @@ Planned with David 2026-12-02 (Q&A, then mock-ups he approved: "Looks good, buil
   the ones he forgets, like on his highlighted chart), with that line's pictures and the key words in red; lines with
   no key words fold into the panel before (their first words in its corner). A mark with `up: true` keeps its key words and picture but shares the panel before
   (David, 2026-12-22: IOU's first 3 lines of each verse are one panel with all 3 words). A mark with `hide: true` leaves the line out of the memory views: comic, Story, map
-  pictures, practice cards (David, 2026-12-22: Colombina River shows only lines 1 and 5 of each verse, the ones that
-  change). The full-words page, chart and guitar mode still have every line; ✎ Edit shows hidden lines faded. Sections pack side by side. **Everything
+  pictures, practice cards (used on Colombina River 2026-12-22 to show only lines 1 and 5 of each
+  verse; David had every line put back 2026-12-28, so nothing is hidden now). The full-words page, chart and guitar mode still have every line; ✎ Edit shows hidden lines faded. Sections pack side by side. **Everything
   the other views do** (David, 2026-12-24: "do everything in comic view that can be done in other views"). Words, most help
   first: Full lines / Gaps / A b c / Key words / Hide key words / No words. Show: Chords (a row per panel; over the words
   wherever a line is written out; a chord carried over from the line before is in brackets) / Pictures / First words /
